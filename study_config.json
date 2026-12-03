@@ -1,0 +1,1880 @@
+{
+  "_header": [
+    "Weekend Crypto Volatility and Monday Market Risk: Study Configuration",
+    "",
+    " This file holds every study parameter that the top-level orchestrator",
+    " run_task_19 consumes, for the implementation of \"Weekend Crypto Volatility",
+    " and Monday Market Risk\" by Pedram Ebadollahyvahed and Nneka Umeorah (2026).",
+    " It is a leaf-for-leaf conversion of the STUDY_CONFIG dictionary in",
+    " study_revised_inputs_20261114_181556.md, the document the pipeline loads",
+    " through load_study_config_task_1.",
+    "",
+    " Configuration Blocks:",
+    " • Fidelity contract, LLM-layer negative statement and raw input schemas",
+    " • Ingest assertions, integrity tolerances and bar-cut verification",
+    " • Range-based variance estimation and the order-critical cleaning cascade",
+    " • HAR cascade, weekend and Friday factors, and Monday sample construction",
+    " • Augmented regression, Newey-West inference and the boundary contrast",
+    " • Economic magnitude, emergence, break dating and decomposition settings",
+    " • Walk-forward forecasting, QLIKE and Diebold-Mariano evaluation",
+    " • Robustness, VIX regimes, placebos, ETF flows, ML benchmark, connectedness",
+    "",
+    " Conventions:",
+    " • Floats in exponent form are written as 1.0e-08, because YAML 1.1 reads",
+    "   1e-08 as a string",
+    " • Python tuples are written as lists; null stands for Python None",
+    "",
+    " Paper Reference:",
+    " Ebadollahyvahed, P., & Umeorah, N. (2026). Weekend Crypto Volatility and",
+    " Monday Market Risk. arXiv preprint arXiv:2610.35702.",
+    " https://arxiv.org/abs/2610.35702",
+    "",
+    " Author: CS Chirinda",
+    " License: MIT",
+    " Version: 1.0.0"
+  ],
+  "STUDY_CONFIG": {
+    "meta": {
+      "study_title": "Weekend Crypto Volatility and Monday Market Risk",
+      "authors": [
+        "Pedram Ebadollahyvahed",
+        "Nneka Umeorah"
+      ],
+      "affiliation": "School of Mathematics, Cardiff University",
+      "journal_fields": {
+        "keywords": [
+          "cryptocurrency",
+          "volatility transmission",
+          "weekend effect",
+          "realised volatility",
+          "spot exchange-traded funds",
+          "market integration"
+        ],
+        "jel": [
+          "G14",
+          "G15",
+          "G23"
+        ]
+      },
+      "code_artifact_published": false,
+      "data_links_published": false,
+      "supplementary_material_published": false,
+      "reproducibility_levels": {
+        "L_A_result_level": "ACHIEVABLE",
+        "L_B_numerical_level": "ACHIEVABLE_WITH_DECLARED_RESOLUTIONS",
+        "L_C_bit_exact": "NOT_ACHIEVABLE"
+      },
+      "fidelity_taxonomy": "F=fixed | D=design | E=estimation | R=reporting | V=verification | U=unresolved-then-resolved | RECON=reconstructed"
+    },
+    "llm_layer": {
+      "llm_present_in_study": false,
+      "llm_name": null,
+      "llm_api_key": null,
+      "llm_provider": null,
+      "llm_base_url": null,
+      "llm_settings": {
+        "temperature": null,
+        "top_p": null,
+        "top_k": null,
+        "max_tokens": null,
+        "presence_penalty": null,
+        "frequency_penalty": null,
+        "seed": null,
+        "stop_sequences": null,
+        "response_format": null,
+        "system_prompt": null,
+        "retrieval_mode": null,
+        "embedding_model": null,
+        "chunk_size": null,
+        "chunk_overlap": null,
+        "tool_use": null
+      },
+      "prompt_templates": {
+        "STUDY_SENTINEL": "[NO PROMPT TEMPLATE EXISTS IN THIS STUDY]\nThe manuscript contains no LLM, no generative model, and no NLP step. Every procedure is deterministic numerical work."
+      }
+    },
+    "raw_input_schemas": {
+      "df_ohlc": {
+        "columns": {
+          "asset": "category",
+          "date": "datetime64[ns]",
+          "dow": "category",
+          "calendar": "category",
+          "open": "float64",
+          "high": "float64",
+          "low": "float64",
+          "close": "float64",
+          "adj_close": "float64",
+          "volume": "int64",
+          "high_ge_oc": "bool",
+          "low_le_oc": "bool",
+          "row_status": "category",
+          "source_file": "string",
+          "ingest_ts": "timestamp"
+        }
+      },
+      "df_vix": {
+        "columns": {
+          "date": "datetime64[ns]",
+          "close": "float64",
+          "open": "float64",
+          "high": "float64",
+          "low": "float64",
+          "adj_close": "float64",
+          "volume": "int64",
+          "is_friday": "bool",
+          "fallback_source_date": "datetime64[ns]"
+        }
+      },
+      "df_etf_flows": {
+        "columns": {
+          "date": "datetime64[ns]",
+          "asset_class": "category",
+          "fund_flows": "dict[str, float64]",
+          "TOTAL": "float64",
+          "signed_aggregate": "float64",
+          "abs_aggregate": "float64",
+          "abs_per_fund_sum": "float64"
+        }
+      },
+      "df_sessions": {
+        "columns": {
+          "effective_from": "datetime64[ns]",
+          "effective_to": "datetime64[ns]",
+          "us_equity_open_utc": "string",
+          "us_equity_close_utc": "string",
+          "dst_active": "int8",
+          "crypto_bar_close_utc": "string"
+        }
+      },
+      "df_holidays": {
+        "columns": {
+          "date": "datetime64[ns]",
+          "holiday_name": "string",
+          "closed_full_day": "bool",
+          "short_session": "bool",
+          "is_monday": "bool",
+          "sample_role": "category"
+        }
+      },
+      "df_events": {
+        "columns": {
+          "event_date": "string",
+          "date_precision": "category",
+          "asset_scope": "list[str]",
+          "description": "string",
+          "role": "category",
+          "source_section": "string"
+        }
+      }
+    },
+    "ingest_and_assertions": {
+      "missingness_coercion_before_arithmetic": true,
+      "date_parsing": "DATE_ONLY_TIMEZONE_NAIVE",
+      "integrity_relative_tolerance": 1e-08,
+      "integrity_absolute_tolerance_sensitivity": 1e-10,
+      "row_removal_policy": "REMOVE_ROW_NOT_VALUE",
+      "row_status_reconciliation": "KEPT + REMOVED_INTEGRITY + REMOVED_WARMUP = ORIGINAL",
+      "assertions": {
+        "A01_high_ge_max_oc": "high >= max(open, close)",
+        "A02_low_le_min_oc": "low <= min(open, close)",
+        "A03_positivity": "open, high, low, close > 0",
+        "A04_high_ge_low": "high >= low (detects transposition)",
+        "A05_no_duplicate_keys": "no duplicate (asset, date)",
+        "A06_date_ascending": "dates strictly ascending within asset",
+        "A07_no_weekend_rows_trad": "traditional series contain NO Sat/Sun rows",
+        "A08_no_gaps_crypto": "crypto gap between consecutive rows <= 1 calendar day",
+        "A09_row_count_ratio": "crypto/traditional row count ~ 1.45 (+/- 0.10)",
+        "A10_vix_volume_zero": "VIX volume identically 0",
+        "A11_ief_close_ne_adj": "IEF: close != adj_close on at least some dates",
+        "A12_others_close_eq_adj": "five other assets: close == adj_close on all dates",
+        "A13_holiday_count_11": "is_monday AND date >= 2024-01-11 yields EXACTLY 11",
+        "A14_post_etf_mondays": "post-2024 Monday counts are {115, 115, 116}",
+        "A15_oos_counts": "out-of-sample Monday counts are {103, 103, 104}",
+        "A16_warmup_trim_retained": "first retained t has >= 22 prior valid v observations",
+        "A17_no_lookahead_features": "every index entering x_t is <= t-1"
+      }
+    },
+    "bar_cut_verification": {
+      "mandatory": true,
+      "stop_if_fail": true,
+      "tests": {
+        "gspc_monday_open_equals_friday_close": {
+          "tolerance": 1e-06,
+          "rationale": "a pure index carries no overnight gap; a systematic non-zero mean gap implies a different bar cut"
+        },
+        "crypto_bar_contiguity": {
+          "test": "bar_t.open == bar_{t-1}.close within tolerance",
+          "tolerance": 1e-08,
+          "min_pass_rate": 0.99
+        },
+        "crypto_no_midnight_straddle": {
+          "test": "daily bars are 00:00 UTC to 00:00 UTC by construction",
+          "verification": "consecutive rows differ by exactly 1 calendar day"
+        }
+      },
+      "failure_action": "ABORT_AND_REBUILD_ON_DIFFERENT_VENDOR_OR_CUT"
+    },
+    "variance_estimation": {
+      "primary_estimator": "GARMAN_KLASS",
+      "robustness_estimators": [
+        "PARKINSON",
+        "ROGERS_SATCHELL"
+      ],
+      "price_fields_consumed": [
+        "open",
+        "high",
+        "low",
+        "close"
+      ],
+      "logarithm_base": "natural",
+      "within_session_only": true,
+      "gk_range_weight": 0.5,
+      "gk_body_weight": 0.3862943611198906,
+      "parkinson_coefficient": 0.36067376022224085,
+      "gk_non_negativity_guaranteed": false,
+      "rs_can_be_zero_with_positive_range": true
+    },
+    "cleaning_cascade": {
+      "operation_order_is_binding": [
+        "zero_to_missing",
+        "winsorise_lower_tail_percentile_per_asset",
+        "forward_fill",
+        "backward_fill_leading_only",
+        "square_to_variance_per_U_S1",
+        "log_transform"
+      ],
+      "step_1_zero_to_missing": true,
+      "step_2_winsorisation_quantile_lower": 0.005,
+      "step_2_scope": "PER_ASSET",
+      "step_2_tail": "LOWER_ONLY",
+      "step_2_reference_set": "NON_MISSING_VALUES_ONLY",
+      "step_2_replacement_rule": "REPLACE_BY_THRESHOLD",
+      "step_2_percentile_interpolation": "LINEAR",
+      "step_2_interpolation_sensitivity": "NEAREST_RANK",
+      "step_3_forward_fill": true,
+      "step_4_backward_fill": "LEADING_GAPS_ONLY",
+      "negative_gk_rule": "WINSORISE_AT_THRESHOLD",
+      "negative_gk_record_pre_censoring_count": true,
+      "negative_gk_sensitivity": "SET_TO_MISSING_BEFORE_WINSORISATION",
+      "step_5_square_to_variance": "CLEANED_VOLATILITY",
+      "step_5_sensitivity": "RAW_ESTIMATE_WINSORISED_IN_VARIANCE_SPACE",
+      "diagnostic_zero_counts_to_verify": {
+        "gold_gk_or_p": 131,
+        "gold_rs": 367,
+        "btc_rs": 5,
+        "eth_rs": 4,
+        "xrp_rs": 2,
+        "ief_rs": 4,
+        "sp_rs": 0
+      }
+    },
+    "log_transform": {
+      "epsilon": 1e-12,
+      "transform": "v = ln(RV + epsilon)",
+      "epsilon_neglected_in_magnitude_calc": true,
+      "output_units": "LOG_VARIANCE"
+    },
+    "return_definition": {
+      "formula": "r_{i,t} = ln(close_{i,t} / close_{i,t-1})",
+      "used_in_table_1": true,
+      "used_as_ml_feature": true,
+      "not_used_in_any_variance_regression": true
+    },
+    "annualisation": {
+      "variance_traditional": "sqrt(252 * RV)",
+      "variance_crypto": "sqrt(365 * RV)",
+      "returns_traditional": "sd(r) * sqrt(252)",
+      "returns_crypto": "sd(r) * sqrt(365)",
+      "applied_to_estimation": false
+    },
+    "har_cascade": {
+      "window_lengths_observations": [
+        5,
+        22
+      ],
+      "lag_index_semantics": "J_TH_AVAILABLE_OBSERVATION",
+      "calendar_consequence_traditional": "TRADING_SESSIONS",
+      "calendar_consequence_crypto_controls": "NEVER_USED",
+      "coefficient_names": [
+        "beta_0",
+        "beta_d",
+        "beta_w",
+        "beta_mo"
+      ],
+      "beta_m_renamed_to_beta_mo_reason": "m already indexes the traditional asset",
+      "n_persistence_components": 3,
+      "estimation_method": "OLS",
+      "no_instruments": true,
+      "no_weighting": true,
+      "no_additional_lags": true,
+      "har_means_built_from": "FULL_DAILY_TRADING_HISTORY_NOT_MONDAY_SUBSAMPLE",
+      "har_means_critical": true,
+      "min_usable_observations": 23,
+      "warmup_trim_rule": "DROP_UNTIL_22_PRECEDING_VALID_v",
+      "warmup_trim_sensitivity": "BEGIN_AT_VENDOR_FIRST_DATE_ACCEPT_RAGGED_START"
+    },
+    "factors": {
+      "sunday_calendar_offset": 1,
+      "saturday_calendar_offset": 2,
+      "friday_calendar_offset": 3,
+      "offset_convention": "CALENDAR_DAYS",
+      "weekend_aggregation": "SUM_IN_LEVELS",
+      "aggregation_order": "SUM_IN_LEVELS_THEN_MEAN_OF_LOGS",
+      "n_crypto": 3,
+      "weights": "EQUAL",
+      "epsilon": 1e-12,
+      "weekend_window_utc": [
+        "Saturday 00:00",
+        "Monday 00:00"
+      ],
+      "friday_bar_contamination_hours": {
+        "standard_time": 3,
+        "daylight_saving": 4
+      },
+      "friday_contamination_corrected": false,
+      "gold_partial_exception": true,
+      "verification_gates": {
+        "rho_W_F": 0.67,
+        "sigma_W_post_2024": 0.97,
+        "tolerance_rho": {
+          "abs": 0.02
+        },
+        "tolerance_sigma_W": {
+          "abs": 0.02
+        }
+      }
+    },
+    "sample_construction": {
+      "assets_crypto": [
+        "BTC-USD",
+        "ETH-USD",
+        "XRP-USD"
+      ],
+      "assets_traditional": [
+        "^GSPC",
+        "GC=F",
+        "IEF"
+      ],
+      "n_crypto_asset_pairs": 9,
+      "sample_start": "2017-11",
+      "sample_end": "2026-06",
+      "interpolation_policy": "PROHIBITED",
+      "monday_holiday_rule": "DROP_WEEK_FROM_MAIN_TESTS",
+      "holiday_placebo_mapping": "FIRST_SUBSEQUENT_TRADING_DAY",
+      "n_holiday_weeks_expected": 11,
+      "sub_periods": {
+        "pre_covid": {
+          "start": "2017-11",
+          "end": "2020-02"
+        },
+        "covid_recovery": {
+          "start": "2020-02-20",
+          "end": "2021-12"
+        },
+        "luna_ftx": {
+          "start": "2022-01",
+          "end": "2023-12"
+        },
+        "post_etf": {
+          "start": "2024-01-11",
+          "end": "2026-06"
+        }
+      },
+      "rolling_panel_window_years": 2,
+      "post_etf_monday_counts": {
+        "^GSPC": 115,
+        "IEF": 115,
+        "GC=F": 116
+      },
+      "friday_vix_does_not_shrink_n": true
+    },
+    "EQ_3_9_augmented_regression": {
+      "formula": "v_t^(m) = alpha + beta_d*v_{t-1}^(m) + beta_w*vbar_{t-1:t-5}^(m) + beta_mo*vbar_{t-1:t-22}^(m) + gamma*W_t + delta*F_t + epsilon_t",
+      "coefficient_of_interest": "gamma",
+      "null_hypothesis": "H_0: gamma = 0",
+      "null_sidedness": "ONE_SIDED",
+      "null_sidedness_sensitivity": "TWO_SIDED",
+      "estimation_method": "OLS",
+      "estimation_sample": "MONDAY_OBSERVATIONS_ONLY",
+      "forecast_estimation_sample": "MONDAY_OBSERVATIONS_ONLY",
+      "forecast_estimation_sample_sensitivity": "FULL_DAILY_SAMPLE_WITH_MONDAY_TARGETS",
+      "specifications": [
+        "JOINT",
+        "WEEKEND_ONLY",
+        "FRIDAY_ONLY"
+      ],
+      "inference_covariance": "HAC_NEwey_WEST_EQ_3_17",
+      "har_means_built_from": "FULL_DAILY_TRADING_HISTORY"
+    },
+    "EQ_3_10_contrast": {
+      "null": "gamma <= delta",
+      "alternative": "gamma > delta",
+      "sidedness": "ONE_SIDED",
+      "evaluation_point": "BOUNDARY_gamma_equal_delta",
+      "computed_from": "JOINT_MODEL",
+      "covariance": "HAC_EQ_3_17",
+      "n_restrictions": 1,
+      "interpretive_guard": "SIGNIFICANT_gamma_PLUS_INSIGNIFICANT_delta_DOES_NOT_ESTABLISH_gamma_gt_delta",
+      "published_outcome": "REJECTED_FOR_9_OF_9_PAIRS"
+    },
+    "EQ_3_11_sup_wald": {
+      "trim_fraction": 0.15,
+      "trim_sides": [
+        "LEADING",
+        "TRAILING"
+      ],
+      "trimming_target": "MONDAY_SAMPLE",
+      "change_representation": "INTERACT_W_t_WITH_1{it > tau}",
+      "selection_rule": "ARGMAX_OVER_TRIMMED_CANDIDATE_SET",
+      "n_restrictions": 1,
+      "break_control_set": "ALL_HAR_TERMS_EXCLUDING_FRIDAY_VARIANCE",
+      "critical_values_source": "ANDREWS_1993",
+      "stability_check_exclusion_week": "2023-10-16",
+      "arithmetic_identity": "sup_W == t^2 for a single restriction",
+      "published_by_estimator": {
+        "GARMAN_KLASS": {
+          "date": "2023-10",
+          "sup_W": 8.8,
+          "abs_t": 2.97
+        },
+        "PARKINSON": {
+          "date": "2022-12",
+          "sup_W": 6.8
+        },
+        "ROGERS_SATCHELL": {
+          "date": "2024-04",
+          "sup_W": 10.1
+        }
+      },
+      "verdict_at_10pct": "SIGNIFICANT",
+      "verdict_at_5pct": "BORDERLINE"
+    },
+    "EQ_3_12_decomposition": {
+      "formula": "ln(RV_wk_{c,t} + epsilon) = a_c + b_c*W_t + u_{c,t}",
+      "estimation_method": "OLS",
+      "residual_entry_rule": "ONE_AT_A_TIME_SEQUENTIALLY",
+      "joint_entry_prohibited": true,
+      "algebraic_constraints": {
+        "sum_of_residuals_over_common_sample": 0,
+        "sum_of_loadings_b_c": 3
+      },
+      "n_augmented_specifications": 9,
+      "generated_regressor_correction_applied": false
+    },
+    "EQ_3_13_flow_interaction": {
+      "flow_components": [
+        "US_SPOT_BTC_ETF_NET_FLOWS",
+        "US_SPOT_ETH_ETF_NET_FLOWS"
+      ],
+      "source": "Farside Investors",
+      "within_class_aggregation": "SIGNED_SUM_ACROSS_FUNDS",
+      "across_class_aggregation": "SUM_OF_ABSOLUTE_VALUES",
+      "aggregation_alternative": "ABSOLUTE_PER_FUND_THEN_SUM",
+      "aggregation_alternative_as_sensitivity": true,
+      "standardisation_steps": [
+        "SUBTRACT_MEAN",
+        "DIVIDE_BY_SD"
+      ],
+      "standardisation_sample": "MONDAY_ESTIMATION_SAMPLE",
+      "standardisation_sample_sensitivity": "FULL_FLOW_HISTORY",
+      "flow_measure": "ABSOLUTE_MAGNITUDE_NOT_SIGNED_NOT_VOLUME",
+      "amplification_prediction": "psi > 0",
+      "marginal_association_formula": "gamma + psi*Flow_t",
+      "causal_interpretation": "NOT_IDENTIFIED",
+      "published_result": {
+        "^GSPC": {
+          "p": 0.3,
+          "direction": "INSIGNIFICANT"
+        },
+        "GC=F": {
+          "p": 0.85,
+          "direction": "INSIGNIFICANT"
+        },
+        "IEF": {
+          "t": -2.6,
+          "direction": "SIGNIFICANTLY_NEGATIVE"
+        }
+      },
+      "epistemic_status": "ABSENCE_OF_EVIDENCE_NOT_EVIDENCE_OF_ABSENCE"
+    },
+    "EQ_3_14_magnitude": {
+      "formula": "Delta = exp(gamma_hat * sigma_W) - 1",
+      "sigma_W": 0.97,
+      "gamma_source": "WEEKEND_ONLY_SPECIFICATION",
+      "held_fixed": "ALL_OTHER_REGRESSORS",
+      "interpretation_scale": "FITTED_VARIANCE_NOT_VOLATILITY",
+      "epsilon_neglected": true,
+      "delta_r2_definition": "R2_augmented - R2_benchmark_ON_IDENTICAL_OBSERVATIONS",
+      "published_effects": {
+        "^GSPC": {
+          "delta_pct": 28,
+          "delta_r2_pp": 3.9
+        },
+        "GC=F": {
+          "delta_pct": 54,
+          "delta_r2_pp": 6.2
+        },
+        "IEF": {
+          "delta_pct": 27,
+          "delta_r2_pp": 7.0
+        }
+      }
+    },
+    "forecast_protocol": {
+      "window_type": "EXPANDING",
+      "forecast_horizon": 1,
+      "reestimation_cadence_general": 21,
+      "reestimation_cadence_lstm": 63,
+      "reestimation_cadence_monday": 1,
+      "between_reestimation_behaviour": "PARAMETERS_FIXED_PREDICTORS_UPDATED",
+      "monday_oos_window": {
+        "start": "2024-04",
+        "end": "2026-06"
+      },
+      "monday_oos_n_obs_expected": [
+        103,
+        103,
+        104
+      ],
+      "models_compared_in_table_6": [
+        "HAR",
+        "HAR+W_t"
+      ],
+      "general_evaluation_start_index": 400,
+      "tuning_block_fraction": 0.6,
+      "scaling_from_training_only": true
+    },
+    "forecast_evaluation": {
+      "primary_loss": "QLIKE",
+      "formula_qlike": "QLIKE(RV_t, h_t) = RV_t/h_t - ln(RV_t/h_t) - 1",
+      "variance_forecast_map": "h_t = exp(v_hat_t)",
+      "smearing_correction_applied": false,
+      "theoretical_justification": "PATTON_2011_ROBUST_TO_PROXY_NOISE",
+      "secondary_loss": "RMSE_IN_VOLATILITY_UNITS",
+      "formula_rmse": "sqrt( (1/n) * SUM_t (sqrt(h_t) - sqrt(RV_t))^2 )",
+      "dm_statistic_formula": "DM = mean(d) / sqrt(Var_hat(mean(d)))",
+      "loss_differential": "d_t = QLIKE_HAR,t - QLIKE_HAR+W,t",
+      "sign_convention": "POSITIVE_FAVOURS_HAR_PLUS_W",
+      "dm_sidedness": "ONE_SIDED",
+      "dm_baseline_variance": "SAMPLE_VARIANCE_OF_d_t_DIVIDED_BY_n",
+      "dm_robustness_variance": {
+        "estimator": "NEWEY_WEST",
+        "lags": 4
+      },
+      "published_results": {
+        "^GSPC": {
+          "qlike_har": 0.695,
+          "qlike_w": 0.545,
+          "rmse_har": 0.00547,
+          "rmse_w": 0.00514,
+          "dm": 1.51,
+          "p": 0.066,
+          "reduction_pct": 22
+        },
+        "GC=F": {
+          "qlike_har": 3.182,
+          "qlike_w": 2.845,
+          "rmse_har": 0.00878,
+          "rmse_w": 0.00836,
+          "dm": 1.64,
+          "p": 0.05,
+          "reduction_pct": 11
+        },
+        "IEF": {
+          "qlike_har": 0.424,
+          "qlike_w": 0.35,
+          "rmse_har": 0.00104,
+          "rmse_w": 0.00098,
+          "dm": 1.73,
+          "p": 0.042,
+          "reduction_pct": 17
+        }
+      },
+      "non_comparability_guards": [
+        "0.454 is ML-comparison full-sample; 0.695 is Monday-subset Apr2024-Jun2026",
+        "Do NOT difference them",
+        "QLIKE levels are uncalibrated by the naive exp() map; only differences carry evidence"
+      ]
+    },
+    "inference_hac": {
+      "estimator": "NEWEY_WEST",
+      "kernel": "BARTLETT",
+      "taper": "1 - j/(q+1)",
+      "lag_truncation_q": 5,
+      "lag_units_in_monday_regressions": "PRECEDING_WEEKLY_OBSERVATIONS",
+      "score_definition": "eta_t = x_t * epsilon_hat_t",
+      "T_definition": "NUMBER_OF_REGRESSION_OBSERVATIONS",
+      "autocovariance_normalisation": "1/T",
+      "apply_to": [
+        "TABLE_3",
+        "TABLE_4",
+        "TABLE_5",
+        "TABLE_7",
+        "TABLE_8",
+        "TABLE_A3",
+        "TABLE_A4",
+        "EQ_3_10_CONTRAST"
+      ]
+    },
+    "panel": {
+      "pooling": "STACK_NINE_CRYPTO_ASSET_PAIRS_LONG_FORM",
+      "clustering_dimension": "DATE",
+      "n_mondays": 116,
+      "main_spec_har_controls": "ALL_THREE",
+      "main_spec_within_pair_standardisation": false,
+      "appendix_spec_within_pair_standardisation": true,
+      "appendix_spec_har_controls": "DAILY_TERM_ONLY",
+      "published_panel_gamma": 0.38,
+      "published_panel_t": 5.6,
+      "published_by_estimator": {
+        "GARMAN_KLASS": {
+          "gamma": 0.38,
+          "t": 5.6
+        },
+        "PARKINSON": {
+          "gamma": 0.36,
+          "t": 5.3
+        },
+        "ROGERS_SATCHELL": {
+          "gamma": 0.31,
+          "t": 5.0
+        }
+      },
+      "disclosed_limitation": "SERIAL_DEPENDENCE_ACROSS_MONDAYS_UNADDRESSED"
+    },
+    "influence_robustness": {
+      "deletions_per_pair": 1,
+      "pairs_affected": 9,
+      "influence_metric": "DFBETA_ON_GAMMA",
+      "influence_metric_sensitivities": [
+        "COOKS_DISTANCE",
+        "LARGEST_STUDENTISED_RESIDUAL"
+      ],
+      "significance_threshold": 0.05,
+      "published_survival": "8_OF_9",
+      "friday_vix_control_survival": "8_OF_9"
+    },
+    "EQ_3_18_vix_regime": {
+      "formula": "v_t^(m) = SUM_{r in {L,H}} I^(r)_{m,t} * [alpha_r + beta_dr*v_{t-1}^(m) + beta_wr*vbar_{t-1:t-5}^(m) + beta_mor*vbar_{t-1:t-22}^(m) + gamma_r*W_t + delta_r*F_t] + epsilon_t",
+      "regime_variable": "ln(VIX_Fri(t))",
+      "vix_close_field": "close",
+      "missing_friday_fallback": "LATEST_EARLIER_AVAILABLE",
+      "fallback_bound": "5_TRADING_DAYS",
+      "fallback_bound_sensitivity": "UNBOUNDED",
+      "thresholds": [
+        "MEDIAN",
+        "75TH_PERCENTILE"
+      ],
+      "threshold_scope": "ASSET_SPECIFIC",
+      "threshold_sample": "POST_ETF_ESTIMATION_SAMPLE_FOR_THAT_ASSET",
+      "equality_rule": "ASSIGN_TO_LOW_REGIME",
+      "regression_structure": "FULL_INTERCEPT_AND_ALL_SLOPES_VARY",
+      "wald_null": "gamma_H = gamma_L",
+      "confidence_level": 0.95,
+      "n_comparisons": 6,
+      "multiplicity_adjustment": "NONE",
+      "overlapping_samples_across_thresholds": true,
+      "vix_is_equity_specific": true,
+      "vix_not_a_separate_regressor": true,
+      "published_coefficients": {
+        "^GSPC": {
+          "median": [
+            0.09,
+            0.675,
+            0.0055
+          ],
+          "p75": [
+            0.204,
+            0.953,
+            0.0022
+          ]
+        },
+        "GC=F": {
+          "median": [
+            0.519,
+            0.768,
+            0.5391
+          ],
+          "p75": [
+            0.491,
+            1.2,
+            0.0737
+          ]
+        },
+        "IEF": {
+          "median": [
+            0.186,
+            0.431,
+            0.1867
+          ],
+          "p75": [
+            0.203,
+            0.671,
+            0.015
+          ]
+        }
+      },
+      "published_regime_counts": {
+        "^GSPC": {
+          "median": {
+            "low": 58,
+            "high": 57
+          },
+          "p75": {
+            "low": 86,
+            "high": 29
+          }
+        }
+      }
+    },
+    "weekday_specification": {
+      "weekdays": [
+        "Monday",
+        "Tuesday",
+        "Wednesday"
+      ],
+      "formula": "v_t^(m) = alpha + beta*v_{t-1}^(m) + theta*W_t_same_week + epsilon",
+      "weekly_har_control_omitted": true,
+      "monthly_har_control_omitted": true,
+      "common_weeks_restriction": false,
+      "comparability_caveat": "DO_NOT_COMPARE_MECHANICALLY_TO_TABLE_3",
+      "monday_minus_wednesday_sidedness": "ONE_SIDED",
+      "published_betas": {
+        "^GSPC": {
+          "Monday": 0.285,
+          "Tuesday": 0.17,
+          "Wednesday": 0.137
+        },
+        "GC=F": {
+          "Monday": 0.432,
+          "Tuesday": -0.195,
+          "Wednesday": 0.259
+        },
+        "IEF": {
+          "Monday": 0.252,
+          "Tuesday": 0.077,
+          "Wednesday": 0.077
+        }
+      },
+      "monday_minus_wednesday_p": {
+        "IEF": 0.02,
+        "^GSPC": 0.07,
+        "GC=F": "INSIGNIFICANT"
+      }
+    },
+    "holiday_placebo": {
+      "n_holiday_weeks": 11,
+      "interaction_term": "W_t * 1{holiday}",
+      "regression": "EQ_3_9_PLUS_HOLIDAY_INTERACTION",
+      "published_interactions": {
+        "^GSPC": {
+          "beta": -0.45,
+          "p": 0.01
+        },
+        "IEF": {
+          "beta": -0.5,
+          "p": 0.01
+        },
+        "GC=F": {
+          "beta": -0.23,
+          "p": 0.36
+        }
+      },
+      "unreported_required_test": "BASELINE_gamma_PLUS_INTERACTION_NEQ_0",
+      "power_caveat": "LOW_POWER_N_EQUALS_11"
+    },
+    "ml_benchmark_protocol": {
+      "input_features": [
+        "v_{t-1}",
+        "vbar_{t-1:t-5}",
+        "vbar_{t-1:t-22}",
+        "|r_{t-1}|"
+      ],
+      "n_input_features": 4,
+      "W_t_absent_from_inputs": true,
+      "F_t_absent_from_inputs": true,
+      "volume_absent_from_inputs": true,
+      "target": "v_{i,t}",
+      "tuning_method": "EXHAUSTIVE_GRID_SEARCH",
+      "tuning_scope": "PER_ASSET",
+      "tuning_cv_type": "TIME_SERIES_CV_PRESERVING_ORDER",
+      "tuning_block_fraction": 0.6,
+      "tuning_objective": "QLIKE",
+      "total_fitted_configurations": 372,
+      "configurations_per_asset": 62,
+      "reestimation_cadence": {
+        "HAR": 21,
+        "RF": 21,
+        "GB": 21,
+        "LSTM": 63
+      },
+      "evaluation_start_index": 400,
+      "no_formal_test_against_har": true,
+      "published_horse_race": {
+        "BTC-USD": {
+          "best": "HAR",
+          "qlike": 0.763
+        },
+        "ETH-USD": {
+          "best": "HAR (tied with RF)",
+          "qlike": 0.64
+        },
+        "XRP-USD": {
+          "best": "GRADIENT_BOOSTING",
+          "qlike": 1.004,
+          "har": 1.032
+        },
+        "^GSPC": {
+          "best": "HAR",
+          "qlike": 0.454
+        },
+        "GC=F": {
+          "best": "RANDOM_FOREST",
+          "qlike": 2.093,
+          "har": 2.37
+        },
+        "IEF": {
+          "best": "HAR",
+          "qlike": 0.402
+        }
+      },
+      "ml_treasury_excess_loss_pct": {
+        "RF": 40,
+        "GB": 25
+      },
+      "tuned_improvements": "11_OF_12",
+      "disclosed_leakage": {
+        "present": true,
+        "bias_direction": "FAVOURS_THE_MACHINE_LEARNING_MODELS",
+        "consequence": "conservative for the study's own conclusion"
+      }
+    },
+    "lstm_architecture": {
+      "reference": "Hochreiter & Schmidhuber 1997, Neural Computation 9, 1735-1780",
+      "reported_elements_in_manuscript": {
+        "architecture_class": "LONG_SHORT_TERM_MEMORY_NETWORK",
+        "recurrent": true,
+        "input_feature_list": [
+          "v_{t-1}",
+          "vbar_{t-1:t-5}",
+          "vbar_{t-1:t-22}",
+          "|r_{t-1}|"
+        ],
+        "n_input_features": 4,
+        "target": "v_{i,t}",
+        "input_standardisation": "TRAINING_WINDOW_STATISTICS_ONLY",
+        "reestimation_cadence_obs": 63,
+        "tuning_objective": "QLIKE",
+        "tuning_cv": "TS_CV_FIRST_60PCT",
+        "evaluation_start_index": 400,
+        "never_lowest_qlike_for_any_asset": true
+      },
+      "n_reported": 11,
+      "committed_parameters": {
+        "hidden_width_h": 32,
+        "hidden_width_sensitivity": [
+          16,
+          64
+        ],
+        "n_layers": 1,
+        "n_layers_sensitivity": [
+          2
+        ],
+        "sequence_length_L": 1,
+        "sequence_length_sensitivity": [
+          5,
+          22
+        ],
+        "directionality": "UNIDIRECTIONAL",
+        "many_to_one_or_many_to_many": "MANY_TO_ONE",
+        "gate_activation": "SIGMOID",
+        "candidate_activation": "TANH",
+        "output_activation": "LINEAR",
+        "dropout_rate": 0.0,
+        "dropout_rate_sensitivity": [
+          0.2
+        ],
+        "dropout_placement": "NOT_APPLICABLE",
+        "recurrent_dropout": 0.0,
+        "l1_penalty": 0.0,
+        "l2_penalty": 0.0,
+        "forget_gate_bias_initialisation": 1.0,
+        "weight_initialisation": "GLOROT_UNIFORM",
+        "output_bias_initialisation": 0.0,
+        "cell_state_initialisation": "ZERO",
+        "hidden_state_initialisation": "ZERO"
+      },
+      "n_committed": 18,
+      "parameter_count_formula": "4*h*(d + h + 1) + h + 1",
+      "parameter_count_at_primary": 4769,
+      "parameter_count_check": "4*32*(4+32+1)+32+1 = 4736+33 = 4769"
+    },
+    "lstm_training": {
+      "optimiser": "ADAM",
+      "learning_rate": 0.001,
+      "learning_rate_sensitivity": [
+        0.0005,
+        0.002
+      ],
+      "learning_rate_schedule": "CONSTANT",
+      "batch_size": 32,
+      "n_epochs": 200,
+      "early_stopping_criterion": "QLIKE_ON_VALIDATION_FOLD",
+      "early_stopping_patience": 20,
+      "training_loss": "QLIKE",
+      "gradient_clipping": {
+        "type": "GLOBAL_NORM",
+        "value": 1.0
+      },
+      "random_seed": 42,
+      "train_val_split_within_tuning_block": {
+        "method": "CHRONOLOGICAL_80_20",
+        "preserve_order": true
+      },
+      "standardisation_statistics_frozen_across_reeestimation_interval": false,
+      "standardisation_statistics_frozen_sensitivity": true,
+      "shuffle": false,
+      "tuning_cv_type": "TIME_SERIES_CV_PRESERVING_ORDER",
+      "tuning_objective": "QLIKE",
+      "reestimation_cadence_obs": 63,
+      "reported_parameters_in_manuscript": [
+        "tuning_objective",
+        "reestimation_cadence_obs"
+      ],
+      "n_reported": 2,
+      "n_unreported_then_resolved": 12,
+      "disclosed_leakage": {
+        "mechanism": "evaluation starts at observation 400, inside the first-60% tuning block",
+        "bias_direction": "FAVOURS_THE_MACHINE_LEARNING_MODELS"
+      }
+    },
+    "tree_ensembles": {
+      "random_forest": {
+        "reference": "Breiman 2001, Machine Learning 45, 5-32",
+        "input_standardisation_required": false,
+        "reestimation_cadence_obs": 21,
+        "hyperparameters": {
+          "n_estimators": 500,
+          "n_estimators_sensitivity": [
+            200,
+            1000
+          ],
+          "max_depth": null,
+          "min_samples_leaf": 1,
+          "min_samples_split": 2,
+          "max_features": "ONE_THIRD",
+          "bootstrap_fraction": 1.0,
+          "criterion": "SQUARED_ERROR",
+          "random_seed": 42
+        },
+        "published_results": {
+          "gold_lowest": 2.093,
+          "gold_har": 2.37,
+          "ether_tie_with_har": 0.64,
+          "treasury_excess_loss_pct": 40
+        }
+      },
+      "gradient_boosting": {
+        "references": [
+          "Friedman 2001, Annals of Statistics 29, 1189-1232",
+          "Chen & Guestrin 2016, KDD, 785-794 (XGBoost)"
+        ],
+        "implementation": "XGBOOST",
+        "input_standardisation_required": false,
+        "reestimation_cadence_obs": 21,
+        "hyperparameters": {
+          "n_estimators": 500,
+          "n_estimators_sensitivity": [
+            200,
+            1000
+          ],
+          "learning_rate": 0.05,
+          "learning_rate_sensitivity": [
+            0.01,
+            0.1
+          ],
+          "max_depth": 3,
+          "max_depth_sensitivity": [
+            2,
+            6
+          ],
+          "subsample": 0.8,
+          "colsample_bytree": 0.8,
+          "reg_lambda": 1.0,
+          "reg_alpha": 0.0,
+          "min_child_weight": 1,
+          "early_stopping_rounds": 20,
+          "random_seed": 42
+        },
+        "published_results": {
+          "xrp_lowest": 1.004,
+          "xrp_har": 1.032,
+          "treasury_excess_loss_pct": 25
+        }
+      }
+    },
+    "connectedness": {
+      "framework": "DIEBOLD_YILMAZ_2012_2014_GENERALISED_FEVD",
+      "n_assets": 6,
+      "sample": "POST_2024",
+      "row_normalisation": 100,
+      "rolling_window_days": 250,
+      "var_lag_order": 1,
+      "var_lag_order_sensitivity": "BIC_SELECTED_{1,2,3,4,5}",
+      "fevd_horizon": 10,
+      "fevd_horizon_sensitivity": [
+        5,
+        20
+      ],
+      "six_asset_calendar_alignment": "COMPLETE_CASE_INNER_JOIN",
+      "six_asset_alignment_sensitivity": "FORWARD_FILL_TO_SESSION_CALENDAR",
+      "published_diagonal": {
+        "BTC": 49,
+        "ETH": 45,
+        "XRP": 55,
+        "S&P 500": 72,
+        "Gold": 86,
+        "IEF": 80
+      },
+      "published_row_BTC": [
+        49,
+        26,
+        18,
+        4,
+        2,
+        1
+      ],
+      "published_row_ETH": [
+        26,
+        45,
+        22,
+        5,
+        2,
+        0
+      ],
+      "published_row_XRP": [
+        18,
+        23,
+        55,
+        3,
+        1,
+        0
+      ],
+      "published_row_SP": [
+        7,
+        5,
+        2,
+        72,
+        7,
+        7
+      ],
+      "published_row_GOLD": [
+        2,
+        2,
+        1,
+        8,
+        86,
+        1
+      ],
+      "published_row_IEF": [
+        1,
+        1,
+        1,
+        16,
+        1,
+        80
+      ],
+      "published_crypto_to_traditional_range_pct": [
+        1,
+        7
+      ],
+      "published_largest_cross_block": {
+        "from": "S&P 500",
+        "to": "IEF",
+        "share_pct": 16
+      },
+      "published_rolling_index_path": {
+        "peak": [
+          43,
+          "2020-03"
+        ],
+        "trough": [
+          27,
+          "2022"
+        ]
+      },
+      "break_at_etf_approvals": false,
+      "estimand_comparability": "DIFFERENT_OBJECTS_NOT_HEAD_TO_HEAD"
+    },
+    "appendix_a_replication": {
+      "estimators_rederived": [
+        "GARMAN_KLASS",
+        "PARKINSON",
+        "ROGERS_SATCHELL"
+      ],
+      "full_pipeline_rederivation": true,
+      "same_cleaning_steps": true,
+      "same_estimation_procedures": true,
+      "published_log_correlations_with_gk": {
+        "parkinson": {
+          "BTC": 0.97,
+          "ETH": 0.97,
+          "XRP": 0.98,
+          "S&P": 0.96,
+          "Gold": 0.96,
+          "IEF": 0.96
+        },
+        "rogers_satchell": {
+          "BTC": 0.97,
+          "ETH": 0.96,
+          "XRP": 0.97,
+          "S&P": 0.94,
+          "Gold": 0.75,
+          "IEF": 0.96
+        }
+      },
+      "published_emergence_mean_gamma": {
+        "GARMAN_KLASS": [
+          -0.03,
+          0.03,
+          0.14,
+          0.35
+        ],
+        "PARKINSON": [
+          -0.04,
+          0.07,
+          0.19,
+          0.29
+        ],
+        "ROGERS_SATCHELL": [
+          -0.02,
+          0.02,
+          0.09,
+          0.31
+        ]
+      },
+      "published_emergence_significant_counts": {
+        "GARMAN_KLASS": [
+          "0/9",
+          "0/9",
+          "2/9",
+          "9/9"
+        ],
+        "PARKINSON": [
+          "0/9",
+          "0/9",
+          "4/9",
+          "9/9"
+        ],
+        "ROGERS_SATCHELL": [
+          "0/9",
+          "2/9",
+          "1/9",
+          "8/9"
+        ]
+      },
+      "published_weekend_only_coefficients": {
+        "GARMAN_KLASS": {
+          "S&P": 0.256,
+          "Gold": 0.447,
+          "IEF": 0.246
+        },
+        "PARKINSON": {
+          "S&P": 0.238,
+          "Gold": 0.377,
+          "IEF": 0.248
+        },
+        "ROGERS_SATCHELL": {
+          "S&P": 0.278,
+          "Gold": 0.33,
+          "IEF": 0.235
+        }
+      },
+      "published_friday_only_all_p_gt_0_30_insignificant": true,
+      "published_contrast_p_le_0_008_all_estimators": true,
+      "published_magnitude_pct": {
+        "GARMAN_KLASS": {
+          "S&P": 28,
+          "Gold": 54,
+          "IEF": 27
+        },
+        "PARKINSON": {
+          "S&P": 27,
+          "Gold": 46,
+          "IEF": 28
+        },
+        "ROGERS_SATCHELL": {
+          "S&P": 31,
+          "Gold": 37,
+          "IEF": 26
+        }
+      },
+      "published_delta_r2_pp": {
+        "GARMAN_KLASS": {
+          "S&P": 3.9,
+          "Gold": 6.2,
+          "IEF": 7.0
+        },
+        "PARKINSON": {
+          "S&P": 3.5,
+          "Gold": 5.3,
+          "IEF": 6.9
+        },
+        "ROGERS_SATCHELL": {
+          "S&P": 3.9,
+          "Gold": 3.2,
+          "IEF": 5.6
+        }
+      },
+      "published_qlike_reduction_pct_dm_p": {
+        "GARMAN_KLASS": {
+          "S&P": [
+            22,
+            0.066
+          ],
+          "Gold": [
+            11,
+            0.05
+          ],
+          "IEF": [
+            17,
+            0.042
+          ]
+        },
+        "PARKINSON": {
+          "S&P": [
+            15,
+            0.047
+          ],
+          "Gold": [
+            15,
+            0.063
+          ],
+          "IEF": [
+            18,
+            0.056
+          ]
+        },
+        "ROGERS_SATCHELL": {
+          "S&P": [
+            25,
+            0.094
+          ],
+          "Gold": [
+            9,
+            0.024
+          ],
+          "IEF": [
+            12,
+            0.06
+          ]
+        }
+      },
+      "conclusion_required": "POST_2024_FINDING_ESTIMATOR_ROBUST_BREAK_DATE_NOT"
+    },
+    "critical_values": {
+      "andrews_1993_sup_wald": {
+        "trimming": 0.15,
+        "n_restrictions": 1,
+        "verdict_at_10pct": "SIGNIFICANT",
+        "verdict_at_5pct": "BORDERLINE",
+        "identity_to_assert": "sup_W == t^2"
+      },
+      "diebold_mariano": {
+        "distribution": "STANDARD_NORMAL",
+        "sidedness": "ONE_SIDED",
+        "sign_convention": "POSITIVE_FAVOURS_HAR_PLUS_W"
+      },
+      "newey_west": {
+        "distribution": "TWO_SIDED_T",
+        "kernel": "BARTLETT",
+        "q": 5,
+        "lag_units_monday": "PRECEDING_WEEKLY_OBSERVATIONS"
+      },
+      "regime_wald": {
+        "null": "gamma_H = gamma_L",
+        "distribution": "CHI_SQUARED_1_OR_F",
+        "multiplicity": "UNADJUSTED"
+      },
+      "significance_levels": {
+        "primary": 0.05,
+        "secondary": 0.1
+      },
+      "default_sidedness": "TWO_SIDED",
+      "one_sided_tests": [
+        "EQ_3_10_CONTRAST",
+        "EQ_3_16_DIEBELD_MARIANO",
+        "MONDAY_MINUS_WEDNESDAY"
+      ],
+      "multiple_comparison_adjustment": "NONE_ANYWHERE"
+    },
+    "verification_targets": {
+      "table_1_daily_sd_pct": {
+        "BTC": {
+          "target": 3.49,
+          "tol": 0.02
+        },
+        "ETH": {
+          "target": 4.5,
+          "tol": 0.02
+        },
+        "XRP": {
+          "target": 5.58,
+          "tol": 0.02
+        },
+        "SP": {
+          "target": 1.21,
+          "tol": 0.01
+        },
+        "Gold": {
+          "target": 1.09,
+          "tol": 0.01
+        },
+        "IEF": {
+          "target": 0.43,
+          "tol": 0.01
+        }
+      },
+      "table_1_annualised_vol_pct": {
+        "BTC": {
+          "target": 66.6,
+          "tol": 1.0
+        },
+        "ETH": {
+          "target": 85.9,
+          "tol": 1.0
+        },
+        "XRP": {
+          "target": 106.6,
+          "tol": 1.0
+        },
+        "SP": {
+          "target": 19.2,
+          "tol": 0.5
+        },
+        "Gold": {
+          "target": 17.2,
+          "tol": 0.5
+        },
+        "IEF": {
+          "target": 6.9,
+          "tol": 0.3
+        }
+      },
+      "table_1_skewness": {
+        "BTC": {
+          "target": -0.74,
+          "tol": 0.05
+        },
+        "ETH": {
+          "target": -0.77,
+          "tol": 0.05
+        },
+        "XRP": {
+          "target": 1.12,
+          "tol": 0.05
+        },
+        "SP": {
+          "target": -0.66,
+          "tol": 0.05
+        },
+        "Gold": {
+          "target": -0.9,
+          "tol": 0.05
+        },
+        "IEF": {
+          "target": 0.16,
+          "tol": 0.05
+        }
+      },
+      "table_1_excess_kurtosis": {
+        "BTC": {
+          "target": 13.6,
+          "tol": 0.5
+        },
+        "ETH": {
+          "target": 10.6,
+          "tol": 0.5
+        },
+        "XRP": {
+          "target": 20.6,
+          "tol": 0.5
+        },
+        "SP": {
+          "target": 15.0,
+          "tol": 0.5
+        },
+        "Gold": {
+          "target": 10.4,
+          "tol": 0.5
+        },
+        "IEF": {
+          "target": 3.1,
+          "tol": 0.2
+        }
+      },
+      "table_1_mean_daily_return_pct": {
+        "BTC": {
+          "target": 0.074,
+          "tol": 0.005
+        },
+        "ETH": {
+          "target": 0.054,
+          "tol": 0.005
+        },
+        "XRP": {
+          "target": 0.054,
+          "tol": 0.005
+        },
+        "SP": {
+          "target": 0.049,
+          "tol": 0.005
+        },
+        "Gold": {
+          "target": 0.057,
+          "tol": 0.005
+        },
+        "IEF": {
+          "target": 0.004,
+          "tol": 0.005
+        }
+      },
+      "table_2_mean_gamma": {
+        "pre_covid": {
+          "target": -0.03,
+          "tol": 0.02
+        },
+        "covid_recovery": {
+          "target": 0.03,
+          "tol": 0.02
+        },
+        "luna_ftx": {
+          "target": 0.14,
+          "tol": 0.03
+        },
+        "post_etf": {
+          "target": 0.35,
+          "tol": 0.03
+        }
+      },
+      "table_2_significant_pairs": {
+        "pre_covid": "0/9",
+        "covid_recovery": "0/9",
+        "luna_ftx": "2/9",
+        "post_etf": "9/9"
+      },
+      "table_3_joint_gamma": {
+        "SP": 0.349,
+        "Gold": 0.645,
+        "IEF": 0.34
+      },
+      "table_3_weekend_only": {
+        "SP": 0.256,
+        "Gold": 0.447,
+        "IEF": 0.246
+      },
+      "table_3_friday_only": {
+        "SP": -0.015,
+        "Gold": -0.017,
+        "IEF": 0.034
+      },
+      "table_4_common_factor_gamma_range": [
+        0.33,
+        0.64
+      ],
+      "table_4_common_factor_p_max": 0.002,
+      "table_4_no_residual_significant_at_5pct": true,
+      "table_4_marginal_at_10pct": {
+        "btc_gold": {
+          "coef": -0.372,
+          "p": 0.081
+        },
+        "xrp_treasury": {
+          "coef": -0.187,
+          "p": 0.066
+        }
+      },
+      "figure_4_unconditional_correlations": {
+        "SP": 0.41,
+        "Gold": 0.33,
+        "IEF": 0.34
+      },
+      "table_5_delta_pct": {
+        "SP": 28,
+        "Gold": 54,
+        "IEF": 27
+      },
+      "table_5_delta_r2_pp": {
+        "SP": 3.9,
+        "Gold": 6.2,
+        "IEF": 7.0
+      },
+      "table_6_qlike": {
+        "SP": [
+          0.695,
+          0.545
+        ],
+        "Gold": [
+          3.182,
+          2.845
+        ],
+        "IEF": [
+          0.424,
+          0.35
+        ]
+      },
+      "table_6_rmse": {
+        "SP": [
+          0.00547,
+          0.00514
+        ],
+        "Gold": [
+          0.00878,
+          0.00836
+        ],
+        "IEF": [
+          0.00104,
+          0.00098
+        ]
+      },
+      "table_6_dm_p": {
+        "SP": [
+          1.51,
+          0.066
+        ],
+        "Gold": [
+          1.64,
+          0.05
+        ],
+        "IEF": [
+          1.73,
+          0.042
+        ]
+      },
+      "table_8_monday_beta": {
+        "SP": 0.285,
+        "Gold": 0.432,
+        "IEF": 0.252
+      },
+      "table_8_tuesday_beta": {
+        "SP": 0.17,
+        "Gold": -0.195,
+        "IEF": 0.077
+      },
+      "table_8_wednesday_beta": {
+        "SP": 0.137,
+        "Gold": 0.259,
+        "IEF": 0.077
+      },
+      "holiday_interactions": {
+        "SP": {
+          "beta": -0.45,
+          "p": 0.01
+        },
+        "IEF": {
+          "beta": -0.5,
+          "p": 0.01
+        },
+        "Gold": {
+          "beta": -0.23,
+          "p": 0.36
+        }
+      },
+      "holiday_count": {
+        "target": 11,
+        "tol": 0
+      },
+      "vix_coefficients": {
+        "SP": {
+          "median": [
+            0.09,
+            0.675,
+            0.0055
+          ],
+          "p75": [
+            0.204,
+            0.953,
+            0.0022
+          ]
+        },
+        "Gold": {
+          "median": [
+            0.519,
+            0.768,
+            0.5391
+          ],
+          "p75": [
+            0.491,
+            1.2,
+            0.0737
+          ]
+        },
+        "IEF": {
+          "median": [
+            0.186,
+            0.431,
+            0.1867
+          ],
+          "p75": [
+            0.203,
+            0.671,
+            0.015
+          ]
+        }
+      },
+      "vix_regime_counts_sp": {
+        "median": [
+          58,
+          57
+        ],
+        "p75": [
+          86,
+          29
+        ]
+      },
+      "ml_qlike": {
+        "BTC": {
+          "HAR": 0.763
+        },
+        "ETH": {
+          "HAR": 0.64,
+          "RF": 0.64
+        },
+        "XRP": {
+          "GB": 1.004,
+          "HAR": 1.032
+        },
+        "SP": {
+          "HAR": 0.454
+        },
+        "Gold": {
+          "RF": 2.093,
+          "HAR": 2.37
+        },
+        "IEF": {
+          "HAR": 0.402
+        }
+      },
+      "ml_lstm_wins_any": false,
+      "dy_diagonal": {
+        "BTC": 49,
+        "ETH": 45,
+        "XRP": 55,
+        "SP": 72,
+        "Gold": 86,
+        "IEF": 80
+      },
+      "dy_cross_block_pct": {
+        "min": 1,
+        "max": 7
+      },
+      "dy_largest_cross_link": {
+        "from": "SP",
+        "to": "IEF",
+        "share_pct": 16
+      },
+      "dy_rolling_index": {
+        "peak": [
+          43,
+          "2020-03"
+        ],
+        "trough": [
+          27,
+          "2022"
+        ]
+      },
+      "dy_no_break_at_etf": true,
+      "appendix_a_correlations": {
+        "P_SP": 0.96,
+        "P_Gold": 0.96,
+        "RS_SP": 0.94,
+        "RS_Gold": 0.75,
+        "RS_IEF": 0.96
+      },
+      "appendix_a_zero_counts": {
+        "gold_gk": 131,
+        "gold_rs": 367,
+        "btc_rs": 5,
+        "eth_rs": 4,
+        "xrp_rs": 2,
+        "ief_rs": 4
+      },
+      "arithmetic_identities": {
+        "sup_w_equals_t_squared": "2.97**2 = 8.8209 ~ 8.8",
+        "vix_median_sum": "58 + 57 = 115",
+        "vix_p75_sum": "86 + 29 = 115",
+        "magnitude_sp": "exp(0.256*0.97)-1 = 0.2825",
+        "magnitude_gold": "exp(0.447*0.97)-1 = 0.5429",
+        "magnitude_ief": "exp(0.246*0.97)-1 = 0.2698",
+        "qlike_reduction_sp": "1-0.545/0.695 = 21.6%",
+        "qlike_reduction_gold": "1-2.845/3.182 = 10.6%",
+        "qlike_reduction_ief": "1-0.350/0.424 = 17.5%",
+        "ml_configs_per_asset": "372 / 6 = 62",
+        "lstm_params_at_h32": "4*32*(4+32+1)+32+1 = 4769"
+      }
+    },
+    "declared_resolutions": {
+      "U_S1_variance_squared_ambiguity": {
+        "resolution": "RV = sigma_hat^2 (cleaned velocity squared)",
+        "sensitivity": "RAW_ESTIMATE_WINSORISED_IN_VARIANCE_SPACE",
+        "falsification": "Squaring doubles every slope and sigma_W; leaves Delta, R^2, t-stats, QLIKE ratios invariant; makes 0.256/0.447/0.246 unreachable on the stated scale; breaks SUM_IN_LEVELS factor coherence."
+      },
+      "U_S2_influence_metric": {
+        "resolution": "DFBETA_ON_GAMMA",
+        "sensitivity": [
+          "COOKS_DISTANCE",
+          "LARGEST_STUDENTISED_RESIDUAL"
+        ]
+      },
+      "U_S3_panel_spec_divergence": {
+        "resolution": "BOTH: main-text full-HAR; appendix daily-HAR-with-standardisation"
+      },
+      "U_S4_break_regression_friday_control": {
+        "resolution": "EXCLUDE_F_t (per Table A4 note)",
+        "sensitivity": "INCLUDE_F_t"
+      },
+      "U_S5_flow_standardisation_sample": {
+        "resolution": "MONDAY_ESTIMATION_SAMPLE",
+        "sensitivity": [
+          "FULL_FLOW_HISTORY",
+          "POST_2024_WINDOW"
+        ]
+      },
+      "U_S6_connectedness_var_lag": {
+        "resolution": "p = 1",
+        "sensitivity": "BIC_SELECTED_{1,2,3,4,5}"
+      },
+      "U_S7_connectedness_fevd_horizon": {
+        "resolution": "H = 10",
+        "sensitivity": [
+          5,
+          20
+        ]
+      },
+      "U_S8_connectedness_calendar_alignment": {
+        "resolution": "COMPLETE_CASE_INNER_JOIN",
+        "sensitivity": "FORWARD_FILL_TO_SESSION_CALENDAR"
+      },
+      "U_S9_ml_grid": {
+        "resolution": "Committed values per §25; family grids sum to 62 per asset",
+        "sensitivity": "Reported alongside tuned-and-default comparison"
+      },
+      "U_S10_lstm_architecture_and_training": {
+        "resolution": "Committed values per §23 and §24; unidirectional mandatory",
+        "sensitivity": "h in {16,64}; L in {1,2}; T in {5,22}"
+      },
+      "U_S11_monday_oos_estimation_sample": {
+        "resolution": "MONDAY_OBSERVATIONS_ONLY",
+        "sensitivity": "FULL_DAILY_SAMPLE_WITH_MONDAY_TARGETS"
+      },
+      "U_S_D1_negative_gk": {
+        "resolution": "WINSORISE_AT_THRESHOLD",
+        "sensitivity": "SET_TO_MISSING_BEFORE_WINSORISATION"
+      },
+      "U_S_D3_percentile_interpolation": {
+        "resolution": "LINEAR",
+        "sensitivity": "NEAREST_RANK"
+      },
+      "U_S_D4_standardisation_freeze": {
+        "resolution": "RECOMPUTED_AT_EACH_REESTIMATION",
+        "sensitivity": "FROZEN_ACROSS_INTERVAL"
+      },
+      "U_S_D5_flow_sample_and_order": {
+        "resolution": "MONDAY_SAMPLE + (SIGNED_SUM_THEN_ABS)",
+        "sensitivity": "FULL_HISTORY + ABS_PER_FUND_THEN_SUM"
+      },
+      "U_S_D6_dot_D11_integrity_tolerance": {
+        "resolution": "RELATIVE_1e-8",
+        "sensitivity": "ABSOLUTE_1e-10"
+      },
+      "U_S_D15_warmup_trim": {
+        "resolution": "DROP_UNTIL_22_PRECEDING_VALID_v",
+        "sensitivity": "BEGIN_AT_VENDOR_FIRST_DATE"
+      },
+      "DP_1_close_vs_adjusted": {
+        "resolution": "UNADJUSTED_CLOSE"
+      },
+      "DP_2_gold_roll": {
+        "resolution": "VENDOR_CONTINUOUS_UNCHANGED",
+        "sensitivity": "EXCLUDE_ROLL_DATES"
+      }
+    },
+    "audit_summary": {
+      "claimed_parameter_count": {
+        "total": 208,
+        "class_counts": {
+          "F_fixed": 8,
+          "D_design": 43,
+          "E_estimation": 89,
+          "R_reporting": 8,
+          "V_verification": 47,
+          "U_unresolved": 13
+        },
+        "methodology_note": "Count is derived from the preceding register. Not every field in this config carries a class tag; where present, tags are in the per-block Source comment. This is a claimed total, not a machine-verified total."
+      },
+      "equations_bound": {
+        "numbered": [
+          "3.1",
+          "3.2",
+          "3.3",
+          "3.4",
+          "3.5",
+          "3.6",
+          "3.7",
+          "3.8",
+          "3.9",
+          "3.10",
+          "3.11",
+          "3.12",
+          "3.13",
+          "3.14",
+          "3.15",
+          "3.16",
+          "3.17",
+          "3.18"
+        ],
+        "unnumbered_displays": [
+          "RMSE_vol",
+          "return_definition",
+          "VIX_indicators"
+        ],
+        "count_numbered": 18,
+        "count_unnumbered": 3,
+        "count_total": 21,
+        "note_on_3_18": "Manuscript's §5.4.3 equation is auto-numbered by LaTeX and appears as the 18th numbered display; prose convention would render it as (3.18) under section-based numbering. Label preserved as 3.18 for consistency with the prose-referenced 3.6-3.14."
+      },
+      "llm_components_present": 0,
+      "prompt_templates_present": 0,
+      "api_keys_present": 0,
+      "network_architectures_present": 1,
+      "network_architecture_name": "LSTM (unidirectional, fully specified here)",
+      "network_architecture_fully_specified_in_paper": false,
+      "network_architecture_reported_elements": 11,
+      "network_architecture_unreported_then_resolved": 18,
+      "network_training_parameters_reported": 2,
+      "network_training_parameters_unreported_then_resolved": 12,
+      "tree_ensembles": 2,
+      "statistical_network_objects": 1,
+      "scaffold_architectures": 2,
+      "data_schemas_documented": 6,
+      "verification_targets_documented": 21,
+      "arithmetic_identities_documented": 11,
+      "reproducibility": {
+        "L_A": "ACHIEVABLE",
+        "L_B": "ACHIEVABLE_WITH_DECLARED_RESOLUTIONS (all 13 stated)",
+        "L_C": "NOT_ACHIEVABLE (no code, no data)"
+      }
+    },
+    "addition_that_must_NOT_be_made": [
+      "smearing correction on h_t = exp(v_hat_t)",
+      "correction of the Friday-bar contamination (§3.4.1)",
+      "multiplicity adjustment on the six VIX comparisons (label as extension if added)",
+      "two-step standard-error correction on u_hat_{c,t}",
+      "Diebold-Mariano test on the ML comparisons (label as addition if computed)",
+      "moving the ML evaluation start away from observation 400",
+      "interpolation across the calendar mismatch",
+      "any LLM/prompt/embedding/generative component"
+    ]
+  }
+}

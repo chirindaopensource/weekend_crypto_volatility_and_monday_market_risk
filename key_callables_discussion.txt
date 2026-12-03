@@ -1,0 +1,450 @@
+## Key callables, Tasks 1 to 28
+
+This document discusses the 28 task orchestrators of the research pipeline in the `weekend_crypto_volatility_and_monday_market_risk_draft.ipynb` notebook, one per task, in notebook order. Each is named `run_task_N`. Task 19's `run_task_19` is the top-level orchestrator of the whole study: it runs the pipeline once per variance estimator through `orchestrate_task_19`. Task 26's `run_task_26` extends it for the estimator-parameterised re-derivation of Appendix A.
+
+Each orchestrator validates its boundary arguments, calls its task's step callables in their fixed order and writes the task's artefacts. Step callables and private helpers are described inside their parent task, not counted separately.
+
+Python implementation author: **CS Chirinda**.
+
+**Sources.** Each entry is taken from the orchestrator's signature and documented contract, from the step callables it calls, and from the notebook's study configuration. The methodological standard is the paper, Pedram Ebadollahyvahed and Nneka Umeorah (2026), *Weekend Crypto Volatility and Monday Market Risk* (the `latex_context.txt`). Quotations come from that source, and equation numbers follow the paper's Section 3 numbering, (3.1) to (3.18).
+
+**How the 28 tasks fit together.** The paper asks whether cryptocurrency variance accumulated over the weekend, while US markets are closed, predicts Monday variance of the S&P 500, gold and a Treasury ETF beyond a HAR benchmark and Friday cryptocurrency variance. The pipeline implements that test end to end and adds the provenance and verification layers the paper does not supply:
+
+- Tasks 1–3: input validation, the reproducibility scaffold, and acquisition of the nine raw feeds.
+- Tasks 4–6: OHLC integrity gates, range-based variance with the cleaning cascade, and the UTC trading calendar with bar-cut verification.
+- Tasks 7–9: the HAR cascade, the weekend and Friday factors, and the frozen Monday estimation samples.
+- Tasks 10–13: the augmented regression, Newey–West inference, the one-sided boundary contrast and the economic magnitude.
+- Tasks 14–16: emergence across sub-periods and rolling panels, the endogenous break date, and the common versus coin-specific decomposition.
+- Tasks 17–19: walk-forward forecasting, QLIKE and Diebold–Mariano evaluation, and the study orchestrator.
+- Tasks 20–25: robustness, the VIX regimes, weekday and holiday placebos, the ETF-flow mechanism, the machine-learning benchmark and aggregate connectedness.
+- Tasks 26–28: the estimator-parameterised re-derivation, the Appendix A comparison, and the verification suite with the audit summary.
+
+**Format of each entry.** Inputs, Process, Outputs, Transformation (how input data become output data), Research role (the element of the paper the callable implements, with a quotation), Equations, and Implementation distinction (where the code makes a declared choice the paper leaves open).
+
+**Notation.** Asset $i$; traditional asset $m$ (S&P 500, gold, Treasury ETF); coin $c$ (Bitcoin, Ether, XRP) with $N_c=3$; date $t$; open, high, low and close $O_{i,t}$, $H_{i,t}$, $L_{i,t}$, $C_{i,t}$; cleaned variance proxy $RV_{i,t}$; log variance $v_{i,t}$; weekend and Friday factors $W_t$ and $F_t$. The core of the study is the augmented HAR regression (3.9), estimated on Monday observations for each traditional asset:
+
+$$
+v_{t}^{(m)}=\alpha+\beta_{d}v_{t-1}^{(m)}+\beta_{w}\bar{v}_{t-1:t-5}^{(m)}+\beta_{\mathrm{mo}}\bar{v}_{t-1:t-22}^{(m)}+\gamma W_{t}+\delta F_{t}+\varepsilon_{t}.
+$$
+
+**Data boundary.** The published figures that the code compares against (Table 1 statistics, the factor bands, Tables 2 to 8, the break date, the QLIKE reductions and the connectedness shares) are comparison values held in the study configuration, never values an orchestrator returns as computed. Every reported estimate is computed from the frames handed in.
+
+### Task 1 — `run_task_1`
+
+- **Inputs**: `frames` (the ingested frames keyed by structure name), `config` (the study configuration), `output_root`.
+- **Process**: builds the schema registry, validates the six ingestion frames against it, classifies every configuration parameter, evaluates the frozen arithmetic identities, and freezes the decision ledger, prohibition table and header.
+- **Outputs**: `schema_registry`, `validation`, `parameter_register`, `identities`, `ledger` and `artefacts`, the four CSV paths (`validation_report_task_1.csv`, `parameter_register_task_1.csv`, `decision_ledger_task_1.csv`, `prohibitions_task_1.csv`).
+- **Transformation**: frames and configuration become a schema verdict per column and a register that tags each parameter as estimation-binding or reporting-only. Frames are never mutated.
+- **Research role**: enforces the data design before any estimate, including the rule that "Rather than force a common calendar by interpolation, which would fabricate observations, we retain each series on its own trading calendar".
+- **Equations**: the OHLC dominance identities that the schema validation enforces row by row:
+
+$$
+H_{i,t}\geq\max(O_{i,t},C_{i,t}),\qquad L_{i,t}\leq\min(O_{i,t},C_{i,t}),\qquad O_{i,t},H_{i,t},L_{i,t},C_{i,t}\gt 0.
+$$
+
+- **Implementation distinction**: a failed identity raises `PipelineGateError` before any artefact is written, so a corrupted literal leaves no partial audit trail. A rejected data row is an audit finding, not an exception, and still produces its report.
+
+### Task 2 — `run_task_2`
+
+- **Inputs**: `config`, `root` (the directory of the run), `upstream` (the Task 1 record, optional).
+- **Process**: builds the reproducibility manifest, the reporting conventions and the seeded stochastic consumers; creates the directory skeleton with a read-only `raw/`; freezes `ledger/manifest.json`; audits the raw vintage, the formatter and the tolerance literals; initialises the append-only merge audit trail.
+- **Outputs**: `manifest`, `config_sha256`, the seven created `directories`, the trail and its path, `conventions`, `seed_consumers`, `raw_vintage` and the paths of every ledger document.
+- **Transformation**: the configuration becomes a SHA-256 digest and a frozen manifest. Each upstream frame becomes a row-neutral `UPSTREAM_CARRY` trail record, so every later merge's effect on the sample size is auditable.
+- **Research role**: supplies the deterministic execution and provenance freezing that the study, which publishes no code, needs: seeds are fixed for every stochastic learner and the recurrent network is checked to be bitwise deterministic.
+- **Equations**: the provenance invariant on every ledger document and the merge trail:
+
+$$
+\mathrm{sha}(\mathrm{config})\ \text{recorded in every document},\qquad n_{\mathrm{after}}-n_{\mathrm{before}}=0\ \text{for each carry record}.
+$$
+
+- **Implementation distinction**: artefacts are not byte-identical across runs, because records embed a UTC timestamp; the trail is append-only. A non-deterministic recurrent model raises `ReproducibilityError`.
+
+### Task 3 — `run_task_3`
+
+- **Inputs**: keyword `config`, `output_root`, and the optional `task_1_audit`, `downloader` (yfinance by default), `farside_csv_by_class`, `retrieval_ts` and `vintage_label`.
+- **Process**: resolves both Farside flow payloads first, downloads the six OHLC feeds and stacks them long, applies the crypto-to-traditional row-count gate, downloads the VIX, applies the session-coverage gate, parses the BTC and ETH fund flows, builds the session, holiday and event tables and writes the acquisition manifest and vintage notes.
+- **Outputs**: `df_ohlc`, `df_vix`, `df_etf_flows` (indexed by `date` and `asset_class`), `df_holidays`, `df_sessions`, `df_events`, `manifest`, `row_count_ratio` and `flow_missing_by_ticker`, with the artefact paths.
+- **Transformation**: vendor payloads become one long OHLC panel, one VIX frame and one flat per-fund flow frame. The manifest enumerates exactly nine feeds: six OHLC tickers, the VIX and two Farside totals.
+- **Research role**: acquires the stated sample, "daily range-based variance measures for Bitcoin, Ether, XRP, the S&P 500, gold and a US Treasury ETF over 2017-2026", plus the VIX and the spot-ETF flows.
+- **Equations**: the calendar gate on the mean row counts, with crypto observed on every calendar day and traditional assets on sessions only (declared target 1.45, tolerance 0.10):
+
+$$
+\left\lvert\frac{\bar{n}_{\mathrm{crypto}}}{\bar{n}_{\mathrm{traditional}}}-1.45\right\rvert\leq 0.10.
+$$
+
+- **Implementation distinction**: a structural flow defect fails before the vendor loop runs. Nothing is written outside `output_root`, and the frozen fund rosters are the single source of the flow columns.
+
+### Task 4 — `run_task_4`
+
+- **Inputs**: `df_ohlc`, `df_vix`, `config`, `output_root`.
+- **Process**: Step 1 applies the row-integrity gates; Step 2 asserts the calendar structure on the retained frame; Step 3 evaluates the identities, reconciles the counts and writes two artefacts under `assertions/`.
+- **Outputs**: `df_ohlc` (retained rows with `high_ge_oc`, `low_le_oc` and `row_status`), `removed_rows`, `integrity`, `calendar` (`crypto_max_gap_days`, `pair_ratios`, `weekend_rows`), `identities` and `reconciliation`.
+- **Transformation**: rows that violate OHLC dominance or positivity are removed with a traceable log; the code requires retained plus removed rows to equal the input length.
+- **Research role**: implements the integrity gate behind the paper's data handling and its calendar facts: crypto bars "are available on every calendar day, whereas traditional assets trade only on business days".
+- **Equations**: the accounting identity and the calendar tests:
+
+$$
+n_{\mathrm{retained}}+n_{\mathrm{removed}}=n_{\mathrm{input}},\qquad \max\Delta t_{\mathrm{crypto}}=1\ \text{day},\qquad n_{\mathrm{weekend}}^{\mathrm{traditional}}=0.
+$$
+
+- **Implementation distinction**: a `calendar` label is validated against the fixed vocabulary (`calendar_day` for crypto, `trading_session` for traditional assets) and never translated or repaired; an undeclared or missing asset raises `Task4GateError`.
+
+### Task 5 — `run_task_5`
+
+- **Inputs**: `df_ohlc` (the post-integrity panel with `row_status`), `config`, `output_root`.
+- **Process**: restricts to retained rows; estimates the three range estimators and their pre-cleaning zero, negative and missing counts; verifies the Table A1 zero counts; converts to volatility and runs the five-stage cleaning cascade per asset; squares once and applies the log transform; checks the scale.
+- **Outputs**: `estimates`, `diagnostics`, `cleaned_volatility`, `cleaning_report` (thresholds in volatility units), `rv`, `log_variance` and the path of `cleaning_report.parquet`.
+- **Transformation**: four prices per bar become $\widehat{\sigma}^{2}$, then cleaned volatility, then $RV_{i,t}$, then $v_{i,t}$.
+- **Research role**: implements Section 3.1: "Zero estimates are treated as missing. Separately for each asset, non-missing volatility estimates below their 0.5th percentile are replaced by that threshold. Missing observations are then forward-filled".
+- **Equations**: the Garman–Klass estimator (3.1), the primary measure, and the log transform (3.4); Parkinson (3.2) and Rogers–Satchell (3.3) run alongside for Appendix A:
+
+$$
+\widehat{\sigma}_{i,t}^{2,\mathrm{GK}}=\frac{1}{2}\left[\ln\frac{H_{i,t}}{L_{i,t}}\right]^{2}-(2\ln 2-1)\left[\ln\frac{C_{i,t}}{O_{i,t}}\right]^{2},\qquad v_{i,t}=\ln(RV_{i,t}+\epsilon),\quad \epsilon=10^{-12}.
+$$
+
+- **Implementation distinction**: the scale check rejects an asset whose median log variance differs from the median of $\ln$ of the raw estimates by $0.5\ln 10$ or more, which catches a second squaring of the variance.
+
+### Task 6 — `run_task_6`
+
+- **Inputs**: `frames` (`df_ohlc` required, `df_sessions` optional), `config`, `output_root`, `task_1_output` (passed through by identity).
+- **Process**: establishes the session table from the frozen DST calendar, audits that every date hits exactly one session, runs the three bar-cut diagnostics (S&P 500 overnight gap, crypto contiguity, crypto midnight straddle), then builds the NYSE holiday calendar, its ledger, the early-close weeks and the institutional event table.
+- **Outputs**: `df_sessions`, `session_coverage_audit`, `bar_cut_diagnostics`, `df_holidays`, `holiday_ledger`, `short_session_weeks`, `df_events`, `upstream_task_1` and `artefact_paths`.
+- **Transformation**: calendar facts become reference tables in UTC; every date maps to one session with `hit_count` equal to one.
+- **Research role**: implements the timing that identifies the channel: "Cryptocurrency daily bars close at 00:00 UTC, so the Saturday and Sunday bars that enter $RV_{c,t}^{\mathrm{wk}}$ together span Saturday 00:00 to Monday 00:00 UTC", inside the US closure.
+- **Equations**: the closure window that the session table encodes, with the US close at 21:00 UTC in standard time and 20:00 UTC in daylight saving time:
+
+$$
+[\mathrm{Sat}\ 00{:}00,\ \mathrm{Mon}\ 00{:}00)_{\mathrm{UTC}}\subset[\mathrm{Fri\ close},\ \mathrm{Mon\ open})_{\mathrm{UTC}}.
+$$
+
+- **Implementation distinction**: any failed bar-cut diagnostic aborts the pipeline, because a different vendor cut would silently invalidate the temporal identification. Input frames are never mutated.
+
+### Task 7 — `run_task_7`
+
+- **Inputs**: `df_ohlc`, `log_variance` (one column per estimator), `config`, `output_root`.
+- **Process**: keeps `KEPT` rows, attaches the primary estimator's log variance as `v`, computes per-asset log returns, builds the HAR predictors on the full daily history, audits every regressor against a strictly one-sided recomputation, trims the warm-up rows, and computes Table 1 with its PASS or FAIL comparison.
+- **Outputs**: `har_frame` (trimmed), `har_daily_frame`, `trim_ledger`, `no_lookahead_audit`, `table_1`, `verification_report`, the Table 1 gate fields and four artefact paths.
+- **Transformation**: daily log variance becomes the daily, weekly and monthly HAR regressors per asset. Returns become the Table 1 summary statistics.
+- **Research role**: implements the HAR benchmark of Section 3.2, in which $t-j$ is the $j$-th available daily observation before $t$: a trading session for traditional assets and a calendar day for cryptocurrencies.
+- **Equations**: the window mean (3.5) and the HAR specification (3.6):
+
+$$
+\bar{v}_{i,t-1:t-h}=\frac{1}{h}\sum_{j=1}^{h}v_{i,t-j},\qquad v_{i,t}=\beta_{0}+\beta_{d}v_{i,t-1}+\beta_{w}\bar{v}_{i,t-1:t-5}+\beta_{m}\bar{v}_{i,t-1:t-22}+\varepsilon_{i,t}.
+$$
+
+- **Implementation distinction**: the frame is never restricted to Mondays here, because building the 5- and 22-observation means from a Monday subsample would change the estimand. A missing declared asset is reported as a construction defect, not as a partial pass.
+
+### Task 8 — `run_task_8`
+
+- **Inputs**: `df_ohlc`, `RV` (tidy or wide Task 5 frame), `config`, `output_root`, keyword `df_holidays` (required).
+- **Process**: Step 1 builds the weekend and Friday legs per coin for each Monday; Step 2 forms the equal-weight mean-of-logs factors; Step 3 checks the published correlation and standard-deviation bands on the post-2024 Monday sample after dropping declared full-day holiday Mondays.
+- **Outputs**: `components`, `factors`, `verification` (`rho`, `sigma_W`, `n_obs`, pass flags, the dropped holiday Mondays), `factors_path`, `gate_passed` and `sample_dates`.
+- **Transformation**: coin-level daily variances become one weekend and one Friday factor per Monday, in log units.
+- **Research role**: implements the factors of Section 3.4; "The daily variance estimates are summed before taking logarithms to construct the weekend factor."
+- **Equations**: the legs (3.7) and the factors (3.8):
+
+$$
+RV_{c,t}^{\mathrm{wk}}=RV_{c,t-1}+RV_{c,t-2},\quad RV_{c,t}^{\mathrm{fri}}=RV_{c,t-3},\qquad W_{t}=\frac{1}{N_{c}}\sum_{c=1}^{N_{c}}\ln\left(RV_{c,t}^{\mathrm{wk}}+\epsilon\right),\quad F_{t}=\frac{1}{N_{c}}\sum_{c=1}^{N_{c}}\ln\left(RV_{c,t}^{\mathrm{fri}}+\epsilon\right).
+$$
+
+- **Implementation distinction**: holiday closures are read from `df_holidays`, never inferred from an asset calendar. A missed band raises `FactorBandError` and stops the pipeline before Task 10.
+
+### Task 9 — `run_task_9`
+
+- **Inputs**: `frames` (`df_daily_har`, `df_factors`, `df_holidays`, `df_vix`), `config`, `output_root`, `upstream_validation` (optional).
+- **Process**: Step 1 forms the Monday sample and the holiday placebo map; Step 2 asserts the Monday counts and attaches the Friday VIX control with the per-asset boundary dates; Step 3 freezes the four estimation samples from Step 1's sample and the daily HAR frame.
+- **Outputs**: `monday_sample`, `placebo_map`, `monday_counts`, `sample_with_friday_vix`, `boundary_dates`, `samples`, `artefact_paths` and `upstream_validation_keys`.
+- **Transformation**: the daily HAR frame and the factor frame are joined on Mondays only; HAR terms keep their daily-history construction.
+- **Research role**: implements the Monday design: "Where a Monday is a US market holiday, the traditional asset has no observation and that week is dropped from the main weekend tests; a separate placebo test maps the weekend to the first subsequent trading day."
+- **Equations**: the estimation sample for asset $m$, where $\mathcal{H}$ is the set of holiday Mondays:
+
+$$
+\mathcal{S}_{m}=\lbrace t:\ t\ \text{is a Monday},\ t\notin\mathcal{H},\ v_{t}^{(m)},\ \bar{v}_{t-1:t-22}^{(m)},\ W_{t},\ F_{t}\ \text{observed}\rbrace.
+$$
+
+- **Implementation distinction**: Step 2's output is deliberately not passed to Step 3, so the Friday VIX attachment cannot alter the frozen samples. Every reported artefact path is checked on disk.
+
+### Task 10 — `run_task_10`
+
+- **Inputs**: `sample` (the Monday estimation panel with `v`, `v_lag`, `vbar_5`, `vbar_22`, `W`, `F`), `config`, `output_root`.
+- **Process**: fits the augmented specifications, builds the estimator table, and persists the fit artefacts, passing the Step 1 mapping by identity to both later steps.
+- **Outputs**: `fit_result`, `table_result` (the wide Table 3 frame and the estimand ledger), `persistence_result` (the manifest and nine bundles) and the sorted `artefact_paths`.
+- **Transformation**: the Monday panel becomes nine OLS fits, three specifications for each of three traditional assets, with their design matrices and residuals.
+- **Research role**: implements (3.9) "in three forms: the joint model as written, a weekend-only model omitting $F_t$, and a Friday-only model omitting $W_t$".
+- **Equations**: ordinary least squares on the augmented regression (3.9), with the joint-form design rows stacked into $X$:
+
+$$
+\mathbf{x}_{t}=\left(1,v_{t-1}^{(m)},\bar{v}_{t-1:t-5}^{(m)},\bar{v}_{t-1:t-22}^{(m)},W_{t},F_{t}\right)',\qquad \hat{\beta}=\left(X'X\right)^{-1}X'y,\qquad \hat{\varepsilon}_{t}=v_{t}^{(m)}-\mathbf{x}_{t}'\hat{\beta}.
+$$
+
+- **Implementation distinction**: there are no instruments, no weights and no lag augmentation. One Step 1 object feeds the table, the ledger and the bundles, so all three describe one set of fits.
+
+### Task 11 — `run_task_11`
+
+- **Inputs**: `task_10_payload` (with `design_matrices`, `targets` and `fits` keyed by asset and specification), `config`, `output_root`.
+- **Process**: for each fit, forms the scores, their autocovariances to lag $q$, the Newey–West long-run covariance and the sandwich covariance; recomputes the long-run covariance through `statsmodels` with the Bartlett kernel; checks positive semi-definiteness; builds the inference frames with one-sided routing by coefficient.
+- **Outputs**: `hac_covariance`, `coefficient_inference` (estimate, `se_hac`, $t$, one- and two-sided $p$), `hac_diagnostics`, `psd_pass` and three parquet paths.
+- **Transformation**: residuals and regressors become 48 coefficient rows: six for each joint fit and five for each restricted fit.
+- **Research role**: implements Section 3.5.2: "The estimator uses Bartlett weights with $q = 5$ lags. In the Monday-only regressions, these lags refer to five preceding weekly observations."
+- **Equations**: the long-run covariance (3.17) and the coefficient covariance:
+
+$$
+\widehat{\Omega}=\widehat{\Gamma}_{0}+\sum_{j=1}^{q}\left(1-\frac{j}{q+1}\right)\left(\widehat{\Gamma}_{j}+\widehat{\Gamma}_{j}'\right),\quad \widehat{\Gamma}_{j}=\frac{1}{T}\sum_{t=j+1}^{T}\hat{\eta}_{t}\hat{\eta}_{t-j}',\quad \hat{\eta}_{t}=\mathbf{x}_{t}\hat{\varepsilon}_{t},\qquad \widehat{V}=\frac{1}{T}Q^{-1}\widehat{\Omega}Q^{-1},\quad Q=\frac{X'X}{T}.
+$$
+
+- **Implementation distinction**: sidedness is routed by coefficient identity, never by specification label, and the two artefacts must agree on every standard error.
+
+### Task 12 — `run_task_12`
+
+- **Inputs**: `joint_fit_payload` (Task 10), `hac_payload` (Task 11), `config`, `output_root`.
+- **Process**: binds the nine joint fits to the nine crypto–asset pairs, computes the one-sided contrast statistic with the full HAC covariance, asserts the Wald identity per pair and for the cross-sectional supremum, then counts the one-sided rejections.
+- **Outputs**: `boundary_contrast`, `identity_table`, `contrast_9_pairs`, `n_pairs`, `n_significant`, `metadata` (with the verbatim interpretive guard), `published_expectation` and `artefact_paths`.
+- **Transformation**: each joint fit becomes a contrast estimate $\hat{\gamma}-\hat{\delta}$, its HAC standard error, a $t$-statistic and a one-sided $p$-value.
+- **Research role**: implements (3.10): "This test is computed from the joint model using the robust covariance estimator described in Section 3.5, with the null evaluated at the boundary $\gamma = \delta$."
+- **Equations**: the contrast and its self-check, with restriction vector $R=(0,0,0,0,1,-1)$:
+
+$$
+H_{0}:\gamma\leq\delta\ \ \text{against}\ \ H_{1}:\gamma\gt\delta,\qquad t=\frac{R\hat{\beta}}{\sqrt{R\widehat{V}R'}},\qquad t^{2}=\mathcal{W}.
+$$
+
+- **Implementation distinction**: the identity is checked before any count is taken, so no rejection count comes from a defective frame. The nine pairs are counted, not treated as independent confirmations.
+
+### Task 13 — `run_task_13`
+
+- **Inputs**: `estimation` (Task 10 result), `factor_run` (Task 8 result, supplying $\sigma_W$), `config`, `output_root`.
+- **Process**: evaluates the economic magnitude with each asset's weekend-only coefficient and the post-2024 $\sigma_W$; computes the incremental $R^2$ of the weekend-only fit over the restricted HAR fit on identical observations; attaches the volatility equivalent and three qualifiers.
+- **Outputs**: `magnitude_result`, `delta_r2_result`, `qualified_magnitude`, `artefact_paths` and `metadata` (equation, coefficient source, $\sigma_W$, caption).
+- **Transformation**: a log-scale slope becomes a proportional change in fitted Monday variance for a one-standard-deviation move in $W_t$.
+- **Research role**: implements (3.14), where $100\Delta$ is "the approximate percentage change in fitted Monday variance associated with a one-standard-deviation increase in" $W_t$. The paper reports about 28, 54 and 27 percent.
+- **Equations**: the magnitude (3.14) and the incremental fit:
+
+$$
+\Delta=\exp(\hat{\gamma}\sigma_{W})-1,\qquad \Delta R^{2}=R_{\mathrm{HAR}+W}^{2}-R_{\mathrm{HAR}}^{2}.
+$$
+
+- **Implementation distinction**: the qualifiers state that the figure refers to variance rather than volatility and neglects $\epsilon$; no smearing correction is applied.
+
+### Task 14 — `run_task_14`
+
+- **Inputs**: `panel` (one row per date, coin and asset), `components` (the per-coin legs of (3.7)), `pooled_factors` (the date-level factors of (3.8)), `config`, `output_root`.
+- **Process**: builds the coin-specific factors and attaches them with the pooled factors; Step 1 runs the nine pairwise sub-period regressions; Step 2 computes the per-sub-period mean slope and the positive-and-significant count; Step 3 estimates the rolling two-year pooled panel coefficient with date-clustered errors.
+- **Outputs**: `pairwise_subperiods`, `table_2`, `rolling_panel_path`, `artefacts` (four files) and `audit` (dimensions and conventions).
+- **Transformation**: per-pair Monday regressions become a sub-period emergence table and a rolling coefficient path.
+- **Research role**: implements Table 2: "The reported mean is the simple average of the nine estimated weekend coefficients, rather than a pooled panel estimate"; the sub-periods include COVID–Recovery from 20 February 2020 and post-ETF from 11 January 2024.
+- **Equations**: the sub-period mean over the nine pairs $p$, each fitted with its own coin's weekend and Friday variance:
+
+$$
+\bar{\gamma}_{s}=\frac{1}{9}\sum_{p=1}^{9}\hat{\gamma}_{p,s}.
+$$
+
+- **Implementation distinction**: the orchestrator performs no arithmetic; it attaches the factors once and delegates every estimate, so direct callers and the orchestrator run the same code.
+
+### Task 15 — `run_task_15`
+
+- **Inputs**: keyword `monday_panel`, `config`, `output_root`, and the optional `estimator_panels` (Appendix A samples) and `ingest_audit`.
+- **Process**: canonicalises the panel; for each asset runs the Step 1 break search over the trimmed candidate set and the Step 2 reduction; runs the Step 3 sensitivity exercises (the alternative-estimator one only when `estimator_panels` is given); asserts that two independent computations of the primary statistic agree.
+- **Outputs**: `break_dating` (`tau_hat`, `sup_W`, `abs_t_at_tau_hat`, verdicts), `break_sensitivity`, `candidate_counts`, `claimed_evidence`, `conclusion`, `candidate_audit` and three artefact paths.
+- **Transformation**: a Wald statistic per candidate date becomes the estimated break date and the sup-Wald statistic per asset.
+- **Research role**: implements (3.11): "We exclude the first and last 15% of observations from the candidate break dates and evaluate the resulting statistic against the critical values of Andrews (1993)."
+- **Equations**: the endogenous break (3.11), with the single-restriction self-check:
+
+$$
+\hat{\tau}=\arg\max_{\tau\in[\tau_{1},\tau_{2}]}\mathcal{W}(\tau),\qquad \text{sup-}\mathcal{W}=\max_{\tau\in[\tau_{1},\tau_{2}]}\mathcal{W}(\tau),\qquad \mathcal{W}(\hat{\tau})=t(\hat{\tau})^{2}.
+$$
+
+- **Implementation distinction**: the method tests a change in the weekend slope with the Friday control excluded. Published figures that need the vendor pipeline are listed under `data_absent`, so no literal substitutes for them.
+
+### Task 16 — `run_task_16`
+
+- **Inputs**: `sample` (one row per coin, asset and date), `config`, `output_root`, keyword `joint_fit` (Task 10) and `upstream` (Task 1 prohibitions), both optional.
+- **Process**: fits the per-coin decomposition, verifies its two algebraic constraints, enforces the verdicts, fits the nine augmented regressions with one coin residual each, and reconciles the joint baseline with the Task 10 fit.
+- **Outputs**: `decomposition`, `constraints`, `table_4` (9 rows by 13 columns), `significance`, `joint_reconciliation`, `generated_regressor_correction_applied` (false) and four artefact paths.
+- **Transformation**: each coin's logged weekend variance splits into a loading on $W_t$ and a residual $\hat{u}_{c,t}$, which then enters (3.9) as an extra regressor.
+- **Research role**: implements (3.12): "Because $W_t$ is the average of the same logged weekend variances, the residuals sum to zero when estimated over a common sample and cannot all be included jointly."
+- **Equations**: the decomposition (3.12) and its constraints, which hold exactly over a common sample:
+
+$$
+\ln\left(RV_{c,t}^{\mathrm{wk}}+\epsilon\right)=a_{c}+b_{c}W_{t}+u_{c,t},\qquad \sum_{c=1}^{N_{c}}\hat{u}_{c,t}=0,\qquad \sum_{c=1}^{N_{c}}\hat{b}_{c}=N_{c}=3.
+$$
+
+- **Implementation distinction**: the residuals are generated regressors; the two-step standard-error correction is recorded as not applied, rather than silently added.
+
+### Task 17 — `run_task_17`
+
+- **Inputs**: `frames` (the general daily panel, the Monday history and the Monday factor frame), `config`, `output_root`, `upstream_validation` (optional).
+- **Process**: Step 1 runs the general walk-forward loop over the HAR, tree and LSTM models; Step 2 runs the Monday loop for HAR against HAR plus $W_t$; Step 3 asserts the structural rules; the three artefacts are verified under the root.
+- **Outputs**: `general`, `monday`, `assertions`, `artefacts` and `metadata` (with `disclosed_leakage`, the evaluation start, the tuning block and the three re-estimation cadences).
+- **Transformation**: expanding training windows become one-step-ahead log-variance forecasts using only information available at each origin.
+- **Research role**: implements Section 3.3: "HAR and the tree-based models are re-estimated every 21 observations, whereas the LSTM is re-estimated every 63 observations"; on Mondays "both models are instead re-estimated before each Monday forecast".
+- **Equations**: the one-step forecast from the expanding information set $\mathcal{F}_{t-1}$, and the variance forecast used in evaluation:
+
+$$
+\hat{v}_{t}=\mathbf{x}_{t}'\hat{\beta}_{\mathcal{F}_{t-1}},\qquad h_{t}=\exp(\hat{v}_{t}).
+$$
+
+- **Implementation distinction**: evaluation starts at observation 400, inside the tuning block; this leakage is disclosed in the metadata, as in the paper, rather than silently repaired.
+
+### Task 18 — `run_task_18`
+
+- **Inputs**: `frames` (`forecasts`, wide or long, and optional `targets`), `config`, `output_root`, `upstream` (optional).
+- **Process**: computes the row losses, gates the Monday-window and paired-model coverage, averages the losses per asset and model, computes the baseline and four-lag Newey–West Diebold–Mariano statistics, builds Table 6 and compares it with the published figures.
+- **Outputs**: `losses`, `dm_test`, `table_6`, `published_comparison`, `non_comparability_guards`, `paths`, `row_losses`, `n_observations` and `upstream_supplied`.
+- **Transformation**: log-variance forecasts become variance forecasts $h_t$, then QLIKE and volatility-scale RMSE losses, then one-sided tests.
+- **Research role**: implements Section 3.5.1. For the Monday comparison the loss differential is the HAR loss minus the HAR plus $W_t$ loss, "so positive statistics favour" the augmented model, and the $p$-values are one-sided.
+- **Equations**: QLIKE (3.15), the volatility RMSE, and the Diebold–Mariano statistic (3.16):
+
+$$
+\mathrm{QLIKE}(RV_{t},h_{t})=\frac{RV_{t}}{h_{t}}-\ln\frac{RV_{t}}{h_{t}}-1,\qquad \mathrm{RMSE}_{\mathrm{vol}}=\left[\frac{1}{n}\sum_{t}\left(\sqrt{h_{t}}-\sqrt{RV_{t}}\right)^{2}\right]^{1/2},\qquad \mathrm{DM}=\frac{\bar{d}}{\sqrt{\widehat{\mathrm{Var}}(\bar{d})}},\quad d_{t}=\mathrm{QLIKE}_{\mathrm{HAR},t}-\mathrm{QLIKE}_{\mathrm{HAR}+W,t}.
+$$
+
+- **Implementation distinction**: $h_t=\exp(\hat{v}_t)$ is the naive inverse map; loss levels are not calibrated, while rankings and differences, on which the conclusions rest, are coherent.
+
+### Task 19 — `run_task_19`
+
+- **Inputs**: keyword `config`, `output_root`, and the optional `frames`, `upstream`, `estimator` (default `"GARMAN_KLASS"`), `sensitivity_flags` and `stage_ids` (default: all sixteen stages).
+- **Process**: requires the configuration to declare `GARMAN_KLASS`, `PARKINSON` and `ROGERS_SATCHELL`; builds the callable contract once; resolves every implementation in topological order; runs `orchestrate_task_19` once per estimator with identical estimator-independent inputs.
+- **Outputs**: every key of the leading bundle, plus `contract` (digest, callable count, topological order, path), `bundles`, `namespaces` and `estimators`.
+- **Transformation**: one configuration and one set of frames become three complete, separately namespaced study runs that differ only in the variance estimator.
+- **Research role**: the top-level orchestrator, which runs the study end to end: it composes Tasks 1 to 18 into the study, and makes Appendix A's re-derivation possible: "As robustness checks, reported in Appendix A, we also compute the Parkinson (1980) estimator" and the Rogers–Satchell estimator.
+- **Equations**: the Appendix A estimators (3.2) and (3.3) that the second and third invocations substitute for (3.1):
+
+$$
+\widehat{\sigma}_{i,t}^{2,\mathrm{P}}=\frac{1}{4\ln 2}\left[\ln\frac{H_{i,t}}{L_{i,t}}\right]^{2},\qquad \widehat{\sigma}_{i,t}^{2,\mathrm{RS}}=\ln\frac{H_{i,t}}{C_{i,t}}\ln\frac{H_{i,t}}{O_{i,t}}+\ln\frac{L_{i,t}}{C_{i,t}}\ln\frac{L_{i,t}}{O_{i,t}}.
+$$
+
+- **Implementation distinction**: a resolution failure names the earliest defect in topological order. The three namespaces must be pairwise distinct, and each bundle must record the estimator that produced it.
+
+### Task 20 — `run_task_20`
+
+- **Inputs**: `estimation_sample` (the long Monday sample with a Friday VIX control), `config`, `output_root`, keyword `robustness_inputs` (the eleven check records), and the optional `task_11_hac` and `task_1_audit`.
+- **Process**: canonicalises the sample without changing its row count; runs the Friday-VIX control, the influential-row removal, and the main and appendix date-clustered panel specifications; builds the eleven-row robustness summary from the computed results; writes five artefacts.
+- **Outputs**: `friday_vix_control`, `influence_removal`, `panel_main`, `panel_appendix` (each with $\gamma$, standard error, $t$ and unique dates), `table_7_robustness`, `metadata` and five artefact paths.
+- **Transformation**: the Monday panel becomes robustness estimates of $\gamma$; rows C03, C04 and C05 of Table 7 quote this run's computed figures.
+- **Research role**: implements the robustness claims: the result holds when "controlling for the pre-weekend VIX, estimating a date-clustered panel specification, excluding the most influential observation".
+- **Equations**: the main-text panel, the nine pairs stacked with one intercept and standard errors clustered by date, the clustering dimension of Section 3.5.2; the appendix variant z-scores $v_t$ and $W_t$ within each pair and keeps only the daily HAR control:
+
+$$
+v_{t}^{(m)}=\alpha+\beta_{d}v_{t-1}^{(m)}+\beta_{w}\bar{v}_{t-1:t-5}^{(m)}+\beta_{\mathrm{mo}}\bar{v}_{t-1:t-22}^{(m)}+\gamma W_{t}+\delta F_{t}+\varepsilon_{p,t},\qquad \widehat{V}_{\mathrm{CL}}=(X'X)^{-1}\Big(\sum_{t}X_{t}'\hat{\varepsilon}_{t}\hat{\varepsilon}_{t}'X_{t}\Big)(X'X)^{-1}.
+$$
+
+- **Implementation distinction**: the eight rows whose computation lives in other tasks keep the caller's text and are labelled `EXTERNAL_CALLER_TEXT`; no stored figure is returned as computed.
+
+### Task 21 — `run_task_21`
+
+- **Inputs**: `frames` (`df_vix`, `df_sessions`, `monday_sample`), `config`, `output_root`.
+- **Process**: builds the per-Monday Friday VIX lookup with a five-trading-day fallback, computes each asset's median and 75th-percentile log-VIX thresholds, audits the lookup against the session calendar, then estimates the fully interacted regime regression for each asset and threshold with HAC errors and a Wald test of equal weekend slopes.
+- **Outputs**: `vix_lookup`, `vix_thresholds`, `eq_3_18`, `wald_gamma_H_eq_L`, `vix_regimes`, the summary `footer`, `calendar_audit` and five artefact paths.
+- **Transformation**: Friday VIX levels become regime indicators; each Monday regression splits every coefficient by regime.
+- **Research role**: implements (3.18): "Observations strictly above the relevant threshold form the high-VIX regime"; "Observations equal to the threshold are assigned to the low-VIX regime."
+- **Equations**: the regime regression (3.18) and its indicator, tested by a Wald test of $\gamma_{H}=\gamma_{L}$:
+
+$$
+v_{t}^{(m)}=\sum_{r\in\lbrace L,H\rbrace}I_{m,t}^{(r)}\left[\alpha_{r}+\beta_{d,r}v_{t-1}^{(m)}+\beta_{w,r}\bar{v}_{t-1:t-5}^{(m)}+\beta_{\mathrm{mo},r}\bar{v}_{t-1:t-22}^{(m)}+\gamma_{r}W_{t}+\delta_{r}F_{t}\right]+\varepsilon_{t},\qquad I_{m,t}^{(H)}=\mathbf{1}\left\lbrace\ln\mathrm{VIX}_{\mathrm{Fri}(t)}\gt c_{m}\right\rbrace.
+$$
+
+- **Implementation distinction**: VIX assigns regimes and does not enter as a regressor. A Monday whose VIX stays unresolved keeps a null value instead of being dropped, so adding VIX cannot shrink the sample.
+
+### Task 22 — `run_task_22`
+
+- **Inputs**: `panel` (daily estimation panel), `holiday_panel` (Monday rows and holiday-reopening placebo rows), `config`, `output_root`, `validation_report` (optional).
+- **Process**: verifies the Bartlett taper; Step 1 fits the weekday cells; Step 2 estimates the stacked Monday-minus-Wednesday contrast; Step 3 fits the holiday placebo interaction; audits that each ISO week carries one same-week factor value; attaches the caveats; writes the artefacts only after every step succeeds.
+- **Outputs**: `table_8` (assets by weekdays), `monday_minus_wednesday`, `holiday_placebo` (with the power caveat), `artefacts`, `metadata` and `validation`.
+- **Transformation**: the same weekend factor is regressed against variance on each weekday, so the Monday effect can be compared with placebo days.
+- **Research role**: implements the placebo design: a holiday "placebo test maps the weekend to the first subsequent trading day", and a weekday comparison tests whether the association is specific to the reopening session.
+- **Equations**: the Bartlett taper of (3.17) verified before any fit, and the weekday contrast:
+
+$$
+w_{j}=1-\frac{j}{q+1},\quad j=1,\dots,q,\qquad \gamma_{\mathrm{Mon}}-\gamma_{\mathrm{Wed}}.
+$$
+
+- **Implementation distinction**: the two panels are never merged, because the weekday cells need Tuesday and Wednesday rows that the Monday sample lacks, and the placebo rows would contaminate them.
+
+### Task 23 — `run_task_23`
+
+- **Inputs**: `frames` (`df_etf_flows`, `df_monday_estimation`), `config`, `output_root`.
+- **Process**: Step 1 reconciles the vendor totals, aggregates per class and composes `flow_raw` and `flow_alt`; Step 2 fits (3.13) three times (primary, `flow_alt`, full history); Step 3 summarises the mechanism and writes the verdict document and manifest.
+- **Outputs**: `flows`, `within_class`, `eq_3_13`, `sensitivity_flow_alt`, `sensitivity_full_history`, `fits`, `summary`, `primary`, `epistemic_status`, `causal_interpretation`, `mechanism_resolved`, `coverage`, `reconciliation` and the artefact paths.
+- **Transformation**: signed fund flows become an unsigned flow-magnitude index that enters the Monday regression with its interaction.
+- **Research role**: implements (3.13): "The coefficient $\phi$ captures the association between ETF flow activity and Monday log variance, while $\psi$ measures how the weekend coefficient varies with flow activity."
+- **Equations**: the flow interaction (3.13) and the marginal weekend association:
+
+$$
+v_{t}^{(m)}=\alpha+\sum_{j}\beta_{j}x_{j,t}+\gamma W_{t}+\delta F_{t}+\phi\mathrm{Flow}_{t}+\psi\left(W_{t}\times\mathrm{Flow}_{t}\right)+\varepsilon_{t},\qquad \frac{\partial v_{t}^{(m)}}{\partial W_{t}}=\gamma+\psi\mathrm{Flow}_{t}.
+$$
+
+- **Implementation distinction**: the epistemic status and the causal interpretation are declared literals; the paper finds "no evidence of amplification", and the mechanism stays unresolved.
+
+### Task 24 — `run_task_24`
+
+- **Inputs**: `frames` (`df_daily_variance` with `asset`, `date`, `v`, `close`), `config`, `output_root`, `ml_forecasts` (a `None` default that raises), and the optional `upstream_validation`, `upstream_forecasts` and `cv_scores`.
+- **Process**: builds and standardises the feature matrix; enumerates the grid or selects the best configuration by mean fold loss; verifies the LSTM architecture; scores the horse race against HAR.
+- **Outputs**: `features`, `grid`, `lstm`, `horse_race`, the six `artefacts` and `metadata` (the disclosure record).
+- **Transformation**: HAR predictors plus the preceding day's absolute return become features; fold losses become selected configurations; forecasts become per-asset QLIKE rankings.
+- **Research role**: implements Section 5.6.1: "Hyperparameters are tuned separately for each asset through an exhaustive grid search evaluated using QLIKE under time-series cross-validation within the first 60% of each series. This produces 372 fitted configurations in total."
+- **Equations**: the selection rule over grid $\Theta$ and $K$ chronological folds, and the LSTM cell update:
+
+$$
+\hat{\theta}=\arg\min_{\theta\in\Theta}\frac{1}{K}\sum_{k=1}^{K}\overline{\mathrm{QLIKE}}_{k}(\theta),\qquad c_{t}=f_{t}\odot c_{t-1}+i_{t}\odot\tilde{c}_{t},\qquad h_{t}=o_{t}\odot\tanh(c_{t}).
+$$
+
+- **Implementation distinction**: scaling statistics come from training windows only; the network is unidirectional, because bidirectional processing would leak future information.
+
+### Task 25 — `run_task_25`
+
+- **Inputs**: `log_variance_panel` (six series, wide or long), `config` (the `connectedness` block), `output_root`, `ingest_audit` (optional).
+- **Process**: aligns the six series on the complete-case post-2024 session panel, fits the primary and BIC-order VARs with their moving-average matrices, computes the generalised FEVD, builds the rolling connectedness path, runs the horizon and forward-fill sensitivities, and repeats the whole chain to prove bitwise determinism.
+- **Outputs**: `aligned`, `var_fit_result`, `gfedv_result` (`d_raw`, `shares_pct`), `rolling_result` (path, peak, trough, ETF break), `alignment_sensitivity`, `metadata` and five artefact paths.
+- **Transformation**: log variances become a row-normalised share matrix (Figure 9) and a scalar total-connectedness path.
+- **Research role**: implements Section 5.6.2, the Diebold and Yilmaz (2012) benchmark: "A rolling 250-day connectedness index shows no break at the spot-fund approvals, moving instead with episodes of market stress".
+- **Equations**: the generalised FEVD with MA matrices $A_{h}$ and innovation covariance $\Sigma$, its row normalisation, and the total index:
+
+$$
+\theta_{ij}(H)=\frac{\sigma_{jj}^{-1}\sum_{h=0}^{H-1}\left(e_{i}'A_{h}\Sigma e_{j}\right)^{2}}{\sum_{h=0}^{H-1}e_{i}'A_{h}\Sigma A_{h}'e_{i}},\qquad \tilde{\theta}_{ij}=\frac{\theta_{ij}}{\sum_{k}\theta_{ik}},\qquad S(H)=\frac{100}{N}\sum_{i\neq j}\tilde{\theta}_{ij}.
+$$
+
+- **Implementation distinction**: numerics are pinned to one thread. The metadata records that an unconditional variance share and a Monday conditional-mean slope are "different objects, never compared head to head".
+
+### Task 26 — `run_task_26`
+
+- **Inputs**: keyword `config` (loaded through Task 1 when `None`), `output_root`, `frames` (`df_ohlc` required), and the optional `upstream`, `stage_ids`, `delegate_pipeline` (default `True`) and `sensitivity_flags`.
+- **Process**: writes the estimator propagation map (Step 1), audits pipeline reusability for the primary estimator (Step 2), and registers the three canonical invocations (Step 3), which delegate the full Task 19 pipeline or, with `delegate_pipeline=False`, produce audit-only bundles.
+- **Outputs**: `propagation`, `reusability` (one row per downstream callable with `is_unchanged_behavior`), `bundle_manifest`, `bundles` and `n_bundles`.
+- **Transformation**: the estimator choice is traced through every downstream callable, and the full pipeline is re-run per estimator.
+- **Research role**: implements the Appendix A robustness exercise as a re-derivation of the entire numerical pipeline under each alternative estimator, rather than a swap of one regressor.
+- **Equations**: the re-derivation chain for each estimator $k\in\lbrace\mathrm{GK},\mathrm{P},\mathrm{RS}\rbrace$, from (3.1)–(3.3) through (3.4), (3.7)–(3.8) to (3.9):
+
+$$
+\widehat{\sigma}_{i,t}^{2,k}\ \rightarrow\ RV_{i,t}^{k}\ \rightarrow\ v_{i,t}^{k}=\ln\left(RV_{i,t}^{k}+\epsilon\right)\ \rightarrow\ \left(W_{t}^{k},F_{t}^{k}\right)\ \rightarrow\ \hat{\gamma}^{k}.
+$$
+
+- **Implementation distinction**: the function performs no estimation itself. `None` or the complete stage selection is accepted; a strict subset, including the empty sequence, is refused.
+
+### Task 27 — `run_task_27`
+
+- **Inputs**: keyword `logged_variance` (frames keyed by estimator), `zero_counts`, `gamma_panel`, `observed_tables`, `observed_break_forecast`, `config`, `output_root`, and the optional `upstream`, `stage_ids` and `sensitivity_flags`.
+- **Process**: Step 1 computes estimator similarity, verifies the zero counts, audits the common-sample alignment and the bundle coverage; Step 2 summarises emergence and verifies the Appendix A cells; Step 3 assembles the break-and-forecast table, audits the bands and targets, and records the conclusion.
+- **Outputs**: `similarity` (12 rows), `zero_counts` (8 rows), `alignment`, `coverage`, `emergence` (4 rows), `tables` (48 rows), `break_forecast` (3 rows), `break_forecast_checks`, `break_forecast_targets` (15 rows), `conclusion`, `artefacts`, `upstream`, `stages` and `sensitivity_flags`.
+- **Transformation**: per-estimator log variances become correlations, verified table cells and an estimator-level break and forecast summary.
+- **Research role**: implements Appendix A, using correlations between logged variance series as a divergence diagnostic, and verifies the eight Table A1 pre-cleaning zero counts, one per declared asset and estimator.
+- **Equations**: the similarity statistic between estimators $k$ and $l$ for asset $i$ on their common sample:
+
+$$
+\rho_{i}^{(k,l)}=\mathrm{corr}\left(v_{i,t}^{k},v_{i,t}^{l}\right).
+$$
+
+- **Implementation distinction**: all three steps always run, because their products are not separable; `stage_ids` is validated and recorded only as provenance.
+
+### Task 28 — `run_task_28`
+
+- **Inputs**: keyword `upstream` (the bundle with `frames`, `logged_variance`, `residuals`, `gfe_rows`, `break_stats`, `design_indices`, `counts`, `verification_targets_observed`, `run_tables`, `invariance`, `audit`, `artefacts`), `config`, `output_root`.
+- **Process**: executes the assertion suite, aborts on any failing binding assertion, runs the determinism and invariance checks, and assembles the audit summary.
+- **Outputs**: `assertions`, `determinism`, `invariance`, `audit_summary`, `all_passed` and `artefacts` (the caller's bundle with the three products merged in).
+- **Transformation**: upstream products become one assertion store and one audit summary with a binding verdict.
+- **Research role**: implements assertion-based verification in place of the replication package the study does not supply: identities among test statistics, consistency of counts with totals and invariance of ratios to monotone rescaling.
+- **Equations**: two of the identities the suite asserts, the Wald identity and the decomposition constraint:
+
+$$
+\mathcal{W}=t^{2},\qquad \sum_{c=1}^{N_{c}}\hat{u}_{c,t}=0.
+$$
+
+- **Implementation distinction**: the determinism block in the summary is the measured one, not the caller's declaration. The binding failure is raised before the determinism and invariance checks run.
