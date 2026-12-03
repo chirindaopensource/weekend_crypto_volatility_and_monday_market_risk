@@ -1,0 +1,110 @@
+# ============================================================================#
+#
+#  Weekend Crypto Volatility and Monday Market Risk
+#
+#  Python package requirements for the complete implementation of the
+#  analytical framework presented in "Weekend Crypto Volatility and Monday
+#  Market Risk" by Pedram Ebadollahyvahed and Nneka Umeorah (2026). The
+#  framework turns the variance accumulated in continuously traded
+#  cryptocurrency markets while US markets are closed into a tested,
+#  conditionally sized adjustment to Monday variance forecasts for
+#  equities, gold and Treasuries, as an incremental overlay on a HAR
+#  persistence benchmark.
+#
+#  Core Methodological Components:
+#  • Range-based daily variance: Garman-Klass, Parkinson and Rogers-Satchell
+#  • Cleaning cascade: zero-to-missing, per-asset winsorisation, filling
+#  • HAR log-variance cascade augmented with the weekend and Friday factors
+#  • Newey-West HAC inference with one-sided tests and boundary contrasts
+#  • Common versus coin-specific decomposition of weekend variance
+#  • Sup-Wald endogenous break search, sub-period and rolling emergence
+#  • Walk-forward QLIKE evaluation with Diebold-Mariano comparisons
+#  • VIX-regime, weekday and holiday placebo, and ETF-flow specifications
+#  • Generalised FEVD connectedness of a VAR in logged variances
+#
+#  Environment:
+#  • Python 3.14 (verified on Python 3.14.6, Anaconda distribution)
+#  • Every pin below is the version installed in the verified environment
+#  • The standard-library modules of the import block need no entry here
+#
+#  Paper Reference:
+#  Ebadollahyvahed, P., & Umeorah, N. (2026). Weekend Crypto Volatility and
+#  Monday Market Risk. arXiv preprint arXiv:2610.35702.
+#  https://arxiv.org/abs/2610.35702
+#
+#  Author: CS Chirinda
+#  License: MIT
+#  Version: 1.0.0
+#
+# ============================================================================#
+
+# ----------------------------------------------------------------------------
+# Core numerical stack
+# ----------------------------------------------------------------------------
+
+# import numpy as np: arrays, linear algebra and the seeded generators
+numpy==2.4.6
+
+# import pandas as pd; from pandas.api import types as ptypes:
+# the six input frames, calendars and every tabular artefact
+pandas==3.0.3
+
+# import pyarrow as pa; import pyarrow.parquet as pq: Parquet artefacts
+pyarrow==23.0.1
+
+# Time-zone database read by pandas and zoneinfo (required on Windows)
+tzdata==2026.2
+
+# ----------------------------------------------------------------------------
+# Statistics and econometrics
+# ----------------------------------------------------------------------------
+
+# from scipy import stats; from scipy.stats import norm:
+# p-values, Diebold-Mariano and percentile conventions
+scipy==1.18.0
+
+# import statsmodels.api as sm; RegressionResultsWrapper;
+# S_hac_simple, cov_hac, weights_bartlett; from statsmodels.tsa.api import VAR:
+# OLS, Newey-West HAC covariance and the connectedness VAR
+statsmodels==0.14.6
+
+# ----------------------------------------------------------------------------
+# Machine-learning benchmark (Task 24)
+# ----------------------------------------------------------------------------
+
+# from sklearn.ensemble import RandomForestRegressor
+scikit-learn==1.9.0
+
+# import xgboost as xgb; from xgboost import XGBRegressor
+xgboost==3.4.1
+
+# import torch; torch.nn; torch.nn.init: the unidirectional LSTM
+# (the verified build is the CPU wheel, 2.15.0+cpu)
+torch==2.15.0
+
+# import joblib as _joblib: the optional per-candidate parallel loop
+joblib==1.5.3
+
+# import threadpoolctl: thread limits for deterministic execution
+threadpoolctl==3.5.0
+
+# ----------------------------------------------------------------------------
+# Usage example and notebook environment
+# ----------------------------------------------------------------------------
+
+# import yaml: reads config.yaml in the usage example
+PyYAML==6.0.3
+
+# Jupyter front end and kernel for the notebook
+notebook==7.5.7
+ipykernel==6.31.0
+
+# ----------------------------------------------------------------------------
+# Optional: Stage 3 data acquisition
+# ----------------------------------------------------------------------------
+
+# Task 3 imports yfinance lazily to download the six OHLC series and the VIX
+# from Yahoo Finance. It was not installed in the verified environment, so
+# no version is pinned; install the current release before a full run:
+#   python -m pip install yfinance
+# yfinance
