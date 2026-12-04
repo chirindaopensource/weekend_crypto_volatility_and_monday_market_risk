@@ -104,9 +104,9 @@ The claims are confined to variance rather than tail risk, and to predictive rat
 
 This project implements the methodology of Ebadollahyvahed and Umeorah (2026). Its core is the Jupyter notebook `weekend_crypto_volatility_and_monday_market_risk_draft.ipynb`.
 
-- **Callable count.** The code defines **1,636 callables: 1,470 top-level functions, 119 classes, 37 methods and 10 nested functions**. They were counted with Python's `ast` module; [`inputs_discussion.txt`](inputs_discussion.txt) lists all 1,636 with the imports each requires.
+- **Callable count.** The notebook's code cells define **1,705 callables: 1,527 top-level functions, 122 classes, 42 methods and 14 nested functions**, counted with Python's `ast` module.
 - **Organisation.** The code is organised as **28 tasks**, each in its own cell with a final orchestrator, `run_task_1` to `run_task_28`.
-- **Key callable.** Task 19 holds the top-level, end-to-end orchestrator `run_task_19`, the study interface demonstrated in the usage example. It runs sixteen stages, composed from Tasks 1 to 18, once for each of the three variance estimators.
+- **Key callable.** Task 19 holds the top-level, end-to-end orchestrator `run_task_19`, the study interface demonstrated in the usage example. It runs sixteen stages, composed from Tasks 1 to 18, once for each of the three variance estimators. Task 19's `run_study_extensions_task_19` then runs Tasks 20 to 28 and Table A1 on the three runs, and `run_full_study_task_19` does both in one call.
 
 **The question.** The identification rests on timing:
 
@@ -315,7 +315,7 @@ The notebook works through the paper in nine phases.
 - *Task 20* runs the Friday-VIX control, the influential-Monday removal and the date-clustered panels, and builds the Table 7 summary.
 - *Task 21* runs the VIX regime specification (3.18).
 - *Task 22* runs the Tuesday and Wednesday specifications and the holiday-week placebo.
-- *Task 23* runs the ETF-flow interaction (3.13).
+- *Task 23* runs the ETF-flow interaction (3.13), with two-sided Newey–West p-values from $t(T-k)$, the reference distribution of Tasks 11, 14 and 20 to 22.
 - *Task 24* runs the machine-learning benchmark and its grid search.
 - *Task 25* fits the VAR and computes the generalised variance decomposition and the rolling connectedness index.
 
@@ -440,14 +440,19 @@ Three conditions govern a run:
 
 ### The other entry points
 
-Every task has its own orchestrator, which runs independently of `run_task_19`. Several analyses of the paper sit outside the sixteen stages and run through their own orchestrators on the stage outputs:
+Several analyses of the paper sit outside the sixteen stages. Task 19 runs them on the stage outputs:
+
+- `run_study_extensions_task_19(bundles, *, output_root, replicate_bundle, config=None, ml_grid_search=False)` reads the artefact store that each bundle carries under `store`. It runs Tasks 21 to 25, Table 4 (Task 16), Table 6 (Task 18), Task 20's computed checks for each estimator, Task 27 (Appendix A, Table A1 included), Task 20 (Table 7) and Task 28 (verification). Every Table 7 row is derived from computed numbers, and the criteria behind each flag are written to `table_7_criteria.json`. Usage Step 5 shows the call.
+- `run_full_study_task_19(*, output_root, config=None, frames=None, upstream=None, sensitivity_flags=None, ml_grid_search=False)` runs `run_task_19`, an independent Garman–Klass replicate for Task 28's determinism check, and the extensions.
+
+Every task also has its own orchestrator, which can be called directly on its inputs:
 
 - `run_task_20` to `run_task_25`: the robustness panel, VIX regimes, weekday and holiday placebos, ETF-flow mechanism, machine-learning benchmark and connectedness;
 - `run_task_26`: the estimator-parameterised re-derivation; with `delegate_pipeline=True` (the default) it delegates the full Task 19 pipeline per estimator;
 - `run_task_27`: the Appendix A comparison tables;
 - `run_task_28`: the verification suite and the audit summary.
 
-[`key_callables_discussion.txt`](key_callables_discussion.txt) gives the inputs, processes, outputs and equations of all 28 orchestrators. [`inputs_discussion.txt`](inputs_discussion.txt) lists the imports that each of the 1,636 callables requires.
+[`key_callables_discussion.txt`](key_callables_discussion.txt) gives the inputs, processes, outputs and equations of all 28 orchestrators.
 
 ## Prerequisites
 
@@ -1569,6 +1574,53 @@ print(study["audit"]["stages"])
 print(study["assertions"])
 ```
 
+### **Step 5: Tasks 20 to 28 and Table A1 (`run_study_extensions_task_19`)**
+
+The sixteen stages stop at the Diebold–Mariano evaluation. The robustness panel, the VIX regimes, the weekday and holiday placebos, the ETF-flow mechanism, the machine-learning benchmark, connectedness, Appendix A (Table A1 included) and the verification suite run through `run_study_extensions_task_19`. It reads the in-memory artefact store that `orchestrate_task_19` attaches to each bundle under `store`, so it takes the three bundles of Step 4 as they are:
+
+| Parameter | Default | Role |
+|---|---|---|
+| `bundles` | required | The three bundles keyed by estimator: `study["bundles"]`. |
+| `output_root` | required | Each task writes beneath its own sub-directory. |
+| `replicate_bundle` | required | An independent second Garman–Klass run, which Task 28's determinism check compares with the first. |
+| `config` | `None` | The study configuration; `None` loads the repository's `config.yaml`. |
+| `ml_grid_search` | `False` | Whether Task 24 runs the grid's cross-validation (slow); without it the grid is written with a null loss. |
+
+**Methodology:**
+
+1.  **Primary-estimator analyses.** Task 21 (VIX regimes, Eq. 3.18), Task 22 (Tuesday and Wednesday specifications and the holiday placebo), Task 23 (the ETF-flow interaction, Eq. 3.13, with two-sided $t(T-k)$ p-values), Table 4 (Task 16's orthogonalised regression), Table 6 (Task 18), Task 24 (the machine-learning horse race on the Stage 15 forecasts) and Task 25 (the generalised variance decomposition and rolling connectedness) run on the Garman–Klass store.
+2.  **Appendix A.** Task 20's Friday-VIX, influence-removal and date-clustered Appendix panel run on each estimator's own pair sample. Task 27 then computes Table A1 (the correlations of each alternative log-variance series with Garman–Klass and the zero counts) and assembles Tables A2 to A4. It audits that every estimator-dependent object of the Parkinson and Rogers–Satchell runs was recomputed rather than reused. The configuration forbids pooled statistics, so the descriptive break row of Table A4 is the asset with the largest per-asset sup-Wald. That rule is labelled `LARGEST_PER_ASSET_SUP_W_DESCRIPTIVE_NOT_A_TEST`, and every per-asset row is written to `break_forecast_per_asset.json`.
+3.  **Table 7.** Every row is derived from computed numbers. A criterion that every unit meets is `PASS`; one that only some units meet is `PASS_WITH_CAVEAT`; one that no unit meets is `NA`, and its text says so. The endogenous-break row carries `FAILS_UNDER_SENSITIVITY`, as Task 20 requires, and its text states whether the break months differ across the three estimators. The counts and thresholds behind every flag are written to `table_7_criteria.json`.
+4.  **Task 28.** The identities, the counts, the determinism comparison (the two Garman–Klass runs' tables), the three invariance checks and the prohibition checks run against the observed value of every declared verification target. A comparison with a published value is recorded, not enforced.
+
+```python
+# Re-run the primary estimator independently, for Task 28's determinism check.
+replicate = orchestrate_task_19(
+    "GARMAN_KLASS",
+    None,
+    output_root="study_run/replicate",
+    config=config,
+    frames=frames,
+    upstream=upstream,
+)
+# Run Tasks 20 to 28 and Table A1 on the three bundles of Step 4.
+extensions = run_study_extensions_task_19(
+    study["bundles"],
+    output_root="study_run/extensions",
+    replicate_bundle=replicate,
+    config=config,
+    ml_grid_search=False,
+)
+# Table A1: correlations with Garman-Klass and the pre-cleaning zero counts.
+print(extensions["table_a1"])
+# Table 7: the eleven robustness rows and their flags.
+print(extensions["task_20"]["table_7_robustness"][["check_id", "flag", "result"]])
+# Task 28: whether every binding assertion passed.
+print(extensions["task_28"]["all_passed"])
+```
+
+`run_full_study_task_19(output_root=..., config=None, frames=..., upstream=...)` performs Steps 4 and 5 in one call: the three estimator runs beneath `output_root/runs`, the replicate beneath `output_root/replicate` and the extensions beneath `output_root/extensions`.
+
 ### **Summary of the Execution Flow**
 
 1.  **Data generation:** six synthetic structures are built on the two calendars, with eleven post-ETF Monday closures, OHLC dominance on every bar and open-equals-previous-close bars for crypto and the S&P 500.
@@ -1581,6 +1633,7 @@ print(study["assertions"])
 8.  **Stages 13–14:** sub-period and rolling-panel emergence; the sup-Wald break date (3.11), with a Newey–West Wald statistic at every candidate and each traditional asset searched separately, and the common versus coin-specific decomposition (3.12).
 9.  **Stages 15–16:** the walk-forward forecasts and their QLIKE (3.15) and Diebold–Mariano (3.16) evaluation.
 10. **Three estimators:** the sixteen stages run once each for Garman–Klass, Parkinson and Rogers–Satchell, in separate namespaces, and the Garman–Klass bundle is returned at the top level.
+11. **Extensions:** Tasks 20 to 25, Table 4, Table 6, Appendix A (Table A1 included) and Task 28's verification run on the three bundles through `run_study_extensions_task_19`.
 
 ## Output Structure
 
@@ -1606,6 +1659,20 @@ print(study["assertions"])
 
 The DataFrames themselves are returned in memory under `tables`; `results_bundle.json` describes each one (its type and shape) rather than storing it.
 
+**`run_study_extensions_task_19`** writes one sub-directory per task beneath its `output_root`:
+
+```text
+<output_root>/
+├── task_21/ task_22/ task_23/ task_24/ task_25/   # the primary-estimator analyses
+├── table_4/                                       # Task 16's orthogonalised regression (Table 4)
+├── task_20_checks/<estimator>/                    # Friday-VIX, influence and Appendix panel per estimator
+├── task_27/                                       # appendix_similarity (Table A1), appendix_tables, appendix_break_forecast
+├── task_20/                                       # the Table 7 robustness summary and its components
+├── task_28/                                       # assertions, determinism, invariance and the audit summary
+├── table_7_criteria.json                          # the counts and thresholds behind every Table 7 flag
+└── break_forecast_per_asset.json                  # every per-asset break row and the descriptive selection rule
+```
+
 **The other orchestrators** write to the `output_root` they are given:
 
 | Task | Products |
@@ -1625,13 +1692,15 @@ The DataFrames themselves are returned in memory under `tables`; `results_bundle
 ```text
 weekend_crypto_volatility_and_monday_market_risk/
 ├── weekend_crypto_volatility_and_monday_market_risk_draft.ipynb            # the notebook: Tasks 1-28
-├── weekend_crypto_volatility_and_monday_market_risk_ipo_main_1.png         # Inputs-Processes-Outputs diagram
-├── config.yaml                  # study configuration: 38 blocks, 1,137 leaf parameters
+├── weekend_crypto_volatility_and_monday_market_risk_ipo_main_1.png         # Inputs-Processes-Outputs diagram, part 1
+├── weekend_crypto_volatility_and_monday_market_risk_ipo_main_2.png         # part 2
+├── weekend_crypto_volatility_and_monday_market_risk_ipo_main_3.png         # part 3
+├── weekend_crypto_volatility_and_monday_market_risk_ipo_main_4.png         # part 4
+├── config.yaml                  # study configuration: 38 blocks, 1,140 leaf parameters
 ├── study_config.json            # the same configuration as JSON (header + STUDY_CONFIG)
 ├── requirements.txt             # pinned versions of the verified environment
 ├── usage_example.md             # the usage example, embedded above
 ├── key_callables_discussion.txt # inputs, processes, outputs and equations of the 28 orchestrators
-├── inputs_discussion.txt        # the imports each of the 1,636 callables requires
 ├── LICENSE
 └── README.md
 ```
@@ -1640,7 +1709,7 @@ The notebook defines every callable. Its registry cell, directly after the impor
 
 ## Customization
 
-All study parameters live in `config.yaml` and its JSON twin `study_config.json`, which hold the same 1,137 values; keep the two identical. Both began as copies of the `STUDY_CONFIG` literal in `study_revised_inputs_20261114_181556.md`, which is not in this repository and which Task 1's `load_study_config_task_1` reads only when no `config` is passed. They now differ from that literal in the p-value sidedness of Eq. (3.9), the record-on-fail bar-cut checks, the sup-Wald covariance and per-asset combination, and the Table 7 panel specification. Always pass the loaded dictionary as `config`.
+All study parameters live in `config.yaml` and its JSON twin `study_config.json`, which hold the same 1,140 values; keep the two identical. Both began as copies of the `STUDY_CONFIG` literal in `study_revised_inputs_20261114_181556.md`, which is not in this repository. They now differ from that literal in the p-value sidedness of Eq. (3.9), the record-on-fail bar-cut checks, the sup-Wald covariance and per-asset combination, the Table 7 panel specification and the declared convention of the published flow-interaction p-values (two-sided, $t(T-k)$). A callable called with `config=None` (`orchestrate_task_19`, `run_study_extensions_task_19`, `run_full_study_task_19`, `run_task_26`) loads the configuration through Task 1's `resolve_study_config_task_1`. That function reads the file named by `WCVMMR_CONFIG_PATH` when it is set. Otherwise it searches the notebook's directory and the working directory for `config.yaml`, then `study_config.json`, and only then the legacy `study_revised_inputs_*.md`. `run_task_19` itself requires `config`.
 
 | Block | What it controls |
 | --- | --- |
