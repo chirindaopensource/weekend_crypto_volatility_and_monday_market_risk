@@ -1046,6 +1046,53 @@ print(study["audit"]["stages"])
 print(study["assertions"])
 ```
 
+### **Step 5: Tasks 20 to 28 and Table A1 (`run_study_extensions_task_19`)**
+
+The sixteen stages stop at the Diebold–Mariano evaluation. The robustness panel, the VIX regimes, the weekday and holiday placebos, the ETF-flow mechanism, the machine-learning benchmark, connectedness, Appendix A (Table A1 included) and the verification suite run through `run_study_extensions_task_19`. It reads the in-memory artefact store that `orchestrate_task_19` attaches to each bundle under `store`, so it takes the three bundles of Step 4 as they are:
+
+| Parameter | Default | Role |
+|---|---|---|
+| `bundles` | required | The three bundles keyed by estimator: `study["bundles"]`. |
+| `output_root` | required | Each task writes beneath its own sub-directory. |
+| `replicate_bundle` | required | An independent second Garman–Klass run, which Task 28's determinism check compares with the first. |
+| `config` | `None` | The study configuration; `None` loads the repository's `config.yaml`. |
+| `ml_grid_search` | `False` | Whether Task 24 runs the grid's cross-validation (slow); without it the grid is written with a null loss. |
+
+**Methodology:**
+
+1.  **Primary-estimator analyses.** Task 21 (VIX regimes, Eq. 3.18), Task 22 (Tuesday and Wednesday specifications and the holiday placebo), Task 23 (the ETF-flow interaction, Eq. 3.13, with two-sided $t(T-k)$ p-values), Table 4 (Task 16's orthogonalised regression), Table 6 (Task 18), Task 24 (the machine-learning horse race on the Stage 15 forecasts) and Task 25 (the generalised variance decomposition and rolling connectedness) run on the Garman–Klass store.
+2.  **Appendix A.** Task 20's Friday-VIX, influence-removal and date-clustered Appendix panel run on each estimator's own pair sample. Task 27 then computes Table A1 (the correlations of each alternative log-variance series with Garman–Klass and the zero counts) and assembles Tables A2 to A4. It audits that every estimator-dependent object of the Parkinson and Rogers–Satchell runs was recomputed rather than reused. The configuration forbids pooled statistics, so the descriptive break row of Table A4 is the asset with the largest per-asset sup-Wald. That rule is labelled `LARGEST_PER_ASSET_SUP_W_DESCRIPTIVE_NOT_A_TEST`, and every per-asset row is written to `break_forecast_per_asset.json`.
+3.  **Table 7.** Every row is derived from computed numbers. A criterion that every unit meets is `PASS`; one that only some units meet is `PASS_WITH_CAVEAT`; one that no unit meets is `NA`, and its text says so. The endogenous-break row carries `FAILS_UNDER_SENSITIVITY`, as Task 20 requires, and its text states whether the break months differ across the three estimators. The counts and thresholds behind every flag are written to `table_7_criteria.json`.
+4.  **Task 28.** The identities, the counts, the determinism comparison (the two Garman–Klass runs' tables, with the `retrieval_ts` acquisition clock of `vintage` left out because both runs read the same frozen inputs, which the feeds' `sha256_checksum` values pin), the three invariance checks and the prohibition checks run against the observed value of every declared verification target. A comparison with a published value is recorded, not enforced.
+
+```python
+# Re-run the primary estimator independently, for Task 28's determinism check.
+replicate = orchestrate_task_19(
+    "GARMAN_KLASS",
+    None,
+    output_root="study_run/replicate",
+    config=config,
+    frames=frames,
+    upstream=upstream,
+)
+# Run Tasks 20 to 28 and Table A1 on the three bundles of Step 4.
+extensions = run_study_extensions_task_19(
+    study["bundles"],
+    output_root="study_run/extensions",
+    replicate_bundle=replicate,
+    config=config,
+    ml_grid_search=False,
+)
+# Table A1: correlations with Garman-Klass and the pre-cleaning zero counts.
+print(extensions["table_a1"])
+# Table 7: the eleven robustness rows and their flags.
+print(extensions["task_20"]["table_7_robustness"][["check_id", "flag", "result"]])
+# Task 28: whether every binding assertion passed.
+print(extensions["task_28"]["all_passed"])
+```
+
+`run_full_study_task_19(output_root=..., config=None, frames=..., upstream=...)` performs Steps 4 and 5 in one call: the three estimator runs beneath `output_root/runs`, the replicate beneath `output_root/replicate` and the extensions beneath `output_root/extensions`.
+
 ### **Summary of the Execution Flow**
 
 1.  **Data generation:** six synthetic structures are built on the two calendars, with eleven post-ETF Monday closures, OHLC dominance on every bar and open-equals-previous-close bars for crypto and the S&P 500.
@@ -1058,3 +1105,4 @@ print(study["assertions"])
 8.  **Stages 13–14:** sub-period and rolling-panel emergence; the sup-Wald break date (3.11), with a Newey–West Wald statistic at every candidate and each traditional asset searched separately, and the common versus coin-specific decomposition (3.12).
 9.  **Stages 15–16:** the walk-forward forecasts and their QLIKE (3.15) and Diebold–Mariano (3.16) evaluation.
 10. **Three estimators:** the sixteen stages run once each for Garman–Klass, Parkinson and Rogers–Satchell, in separate namespaces, and the Garman–Klass bundle is returned at the top level.
+11. **Extensions:** Tasks 20 to 25, Table 4, Table 6, Appendix A (Table A1 included) and Task 28's verification run on the three bundles through `run_study_extensions_task_19`.
