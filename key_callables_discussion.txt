@@ -312,7 +312,7 @@ $$
 \widehat{\sigma}_{i,t}^{2,\mathrm{P}}=\frac{1}{4\ln 2}\left[\ln\frac{H_{i,t}}{L_{i,t}}\right]^{2},\qquad \widehat{\sigma}_{i,t}^{2,\mathrm{RS}}=\ln\frac{H_{i,t}}{C_{i,t}}\ln\frac{H_{i,t}}{O_{i,t}}+\ln\frac{L_{i,t}}{C_{i,t}}\ln\frac{L_{i,t}}{O_{i,t}}.
 $$
 
-- **Implementation distinction**: a resolution failure names the earliest defect in topological order. The three namespaces must be pairwise distinct, and each bundle must record the estimator that produced it. Each bundle also carries the run's in-memory artefact store under `store`. `run_study_extensions_task_19` reads those stores to run Tasks 20 to 25, Table 4, Table 6, Appendix A (Table A1 included) and Task 28. `run_full_study_task_19` runs `run_task_19`, an independent Garman–Klass replicate and the extensions in one call.
+- **Implementation distinction**: a resolution failure names the earliest defect in topological order. The three namespaces must be pairwise distinct, and each bundle must record the estimator that produced it. Each bundle also carries the run's in-memory artefact store under `store`. `run_study_extensions_task_19` reads those stores to run Tasks 20 to 25, Table 4, Table 6, Appendix A (Table A1 included) and Task 28. Task 28's determinism check compares the two Garman–Klass runs' tables with the `retrieval_ts` acquisition clock of `vintage` left out, since both runs read the same frozen inputs. `run_full_study_task_19` runs `run_task_19`, an independent Garman–Klass replicate and the extensions in one call.
 
 ### Task 20 — `run_task_20`
 
