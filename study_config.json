@@ -503,6 +503,11 @@
           "direction": "SIGNIFICANTLY_NEGATIVE"
         }
       },
+      "published_result_convention": {
+        "p_sidedness": "TWO_SIDED",
+        "reference_distribution": "STUDENT_T_T_MINUS_K_DOF",
+        "basis": "FLOW_INTERACTION_NOT_IN_ONE_SIDED_TESTS_AND_IEF_REPORTED_SIGNIFICANTLY_NEGATIVE"
+      },
       "epistemic_status": "ABSENCE_OF_EVIDENCE_NOT_EVIDENCE_OF_ABSENCE"
     },
     "EQ_3_14_magnitude": {

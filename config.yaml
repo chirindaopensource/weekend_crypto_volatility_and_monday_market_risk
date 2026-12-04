@@ -506,6 +506,16 @@ EQ_3_13_flow_interaction:
     IEF:
       t: -2.6
       direction: SIGNIFICANTLY_NEGATIVE
+  # The published p-values are two-sided Newey-West coefficient p-values. The paper
+  # names its one-sided tests (contrast, Diebold-Mariano, Monday-minus-Wednesday;
+  # critical_values.one_sided_tests) and the flow interaction is not one of them; it
+  # also calls the Treasury interaction "significantly negative" (t = -2.6), which a
+  # one-sided test of psi > 0 could not do. p = 0.30 and 0.85 imply |t| of about 1.04
+  # and 0.19 under t(T - k).
+  published_result_convention:
+    p_sidedness: TWO_SIDED
+    reference_distribution: STUDENT_T_T_MINUS_K_DOF
+    basis: FLOW_INTERACTION_NOT_IN_ONE_SIDED_TESTS_AND_IEF_REPORTED_SIGNIFICANTLY_NEGATIVE
   epistemic_status: ABSENCE_OF_EVIDENCE_NOT_EVIDENCE_OF_ABSENCE
 
 # --------------------------------------------------------------------------
