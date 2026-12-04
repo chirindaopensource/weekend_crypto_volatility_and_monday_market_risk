@@ -254,7 +254,7 @@ The weekend slopes are compared with a Wald test of $\gamma_{H}=\gamma_{L}$, una
 - **28-task modular architecture.** Each task is one notebook cell with its own final orchestrator, `run_task_1` to `run_task_28`.
 - **One end-to-end orchestrator.** `run_task_19` builds a frozen callable contract and resolves every implementation in topological order. It then runs the sixteen stages once each for Garman–Klass, Parkinson and Rogers–Satchell, in separately namespaced runs.
 - **Native calendars, no interpolation.** Each series stays on its own calendar (crypto on calendar days, traditional assets on NYSE sessions) and is aligned only where a construct requires it. Interpolation would fabricate observations.
-- **Bar-cut verification.** Task 6 builds the half-open UTC session table per daylight-saving regime and tests that the vendor's daily bar is cut where the identification assumes.
+- **Bar-cut consistency checks.** Task 6 builds the half-open UTC session table per daylight-saving regime and runs three consistency checks on the daily bars: the S&P 500 Monday overnight gap, crypto open-close contiguity and one-day spacing. Daily bars cannot show the time of day at which a bar is cut, so these checks do not verify the 00:00 UTC cut; a failure is recorded and the run continues.
 - **Lag-operator discipline.** HAR lags count available observations and the factor offsets count calendar days; a no-look-ahead audit checks every window.
 - **Frozen sample delineation.** The estimation, evaluation and reporting samples are frozen separately. Every merge records its effect on the usable sample in an audit trail, so a claim that a control does not reduce a sample is verified, not assumed.
 - **Holiday handling.** A Monday that is a US market holiday drops its week from the main tests; a placebo maps that weekend to the first subsequent trading day.
@@ -280,7 +280,7 @@ The notebook works through the paper in nine phases.
 
 - *Task 4* gates every OHLC row: positivity, the dominance identities, duplicate and non-monotone dates, one-day crypto gaps and no weekend rows for session assets.
 - *Task 5* computes (3.1) to (3.3), runs the cleaning cascade in its fixed order and applies (3.4).
-- *Task 6* builds the UTC session table, verifies the bar cut and builds the holiday and event tables.
+- *Task 6* builds the UTC session table, runs the bar-cut consistency checks and builds the holiday and event tables.
 
 **Phase III: Benchmark, factors and samples (Tasks 7 to 9).**
 
@@ -428,9 +428,9 @@ def run_task_19(
 
 Three conditions govern a run:
 
-- **Imports.** The contract resolves each stage callable by its module path, `task_responses.task_N:<name>`, so the `task_responses/` package must be importable from the working directory.
+- **Imports.** The contract resolves each stage callable by its module path, `task_responses.task_N:<name>`. The notebook registers an in-memory `task_responses` package that serves each `task_N` module from its own Task N cell, so run the notebook's cells in order first.
 - **Vendor data.** Stage 3 exposes the acquired `df_ohlc`, `df_vix` and `df_etf_flows` to the later stages, so every estimate comes from the vendor feeds.
-- **Gates.** Every stage gate raises `PipelineGateError`, naming the stage and the callable. A resolution failure names the earliest defect in topological order.
+- **Gates.** A construction defect raises `PipelineGateError`, naming the stage and the callable; a resolution failure names the earliest defect in topological order. The bar-cut check, the $\rho(W,F)$ and $\sigma_W$ bands and the published Monday counts are record-only: a mismatch is recorded under `recorded_gate_failures`, a `UserWarning` is issued, and the run continues.
 
 **Returns.** A dictionary holding:
 
@@ -479,7 +479,7 @@ Every task has its own orchestrator, which runs independently of `run_task_19`. 
    python -m pip install yfinance
    ```
 
-4. **Open the notebook from the repository root**, so that `task_responses/` and `study_revised_inputs_20261114_181556.md` are found:
+4. **Open the notebook from the repository root**, so that `config.yaml` is found, and run its cells in order:
    ```sh
    jupyter notebook weekend_crypto_volatility_and_monday_market_risk_draft.ipynb
    ```
@@ -528,7 +528,7 @@ Here is the granular, step-by-step guide to executing the end-to-end pipeline fo
 **Assumptions.**
 
 1. **A single notebook.** All callables of Tasks 1 to 28 are defined in one Jupyter notebook, `weekend_crypto_volatility_and_monday_market_risk_draft.ipynb`, and are in scope; there is no folder of `.py` modules to import. Run the notebook's cells first, then the cells below.
-2. **One caveat to that assumption.** `run_task_19` builds a callable contract and resolves every stage callable by its module path, `task_responses.task_N:<name>`, through `importlib.import_module`. The orchestrator therefore needs the repository's `task_responses/` package to be importable from the working directory, even though every callable is also defined in the notebook.
+2. **How the orchestrator finds the callables.** `run_task_19` builds a callable contract and resolves every stage callable by its module path, `task_responses.task_N:<name>`, through `importlib.import_module`. The registry cell that follows the notebook's imports cell registers an in-memory `task_responses` package that serves each `task_N` module from the notebook's own Task N cell, so no `.py` files are needed. Run the notebook's cells in order before calling the orchestrator.
 3. **Network access.** Stage 3 of the pipeline acquires the six OHLC feeds and the VIX with `yfinance` and the two spot-ETF flow tables from Farside Investors. The estimates are therefore computed from the vendor data; the synthetic frames below enter wherever a stage binds `frames` (Stage 1 validation, the Stage 6 reference tables, Stages 9 and 15), and they let you check every input contract offline.
 4. **Runtime.** `run_task_19` runs all sixteen stages three times, once per variance estimator, including the walk-forward machine-learning benchmark. Steps 1 to 3 below run offline in under a minute; Step 4 is a long run.
 5. **`config.yaml`** is in the working directory. It is a leaf-for-leaf copy of `STUDY_CONFIG`.
@@ -811,9 +811,10 @@ def generate_df_ohlc(
 
     Prices follow a log random walk whose volatility follows a GARCH(1,1)
     recursion, so the series show volatility clustering. Crypto bars and
-    the S&P 500 bars open at the previous close (the bar-cut verification
-    of Task 6 requires it); gold futures and IEF carry a small overnight
-    gap. High and low extend the open-close body by a random range.
+    the S&P 500 bars open at the previous close; Task 6's S&P 500
+    overnight-gap check expects a genuine gap, so on these frames it
+    records a failure and the run continues. Gold futures and IEF carry a
+    small overnight gap. High and low extend the open-close body by a random range.
 
     Parameters
     ----------
@@ -1470,7 +1471,7 @@ With the frames, the configuration and the upstream record in memory, the top-le
 
 1.  **Contract.** The orchestrator builds the callable contract once, resolves every implementation in topological order and writes it beneath `output_root/contract`.
 2.  **Three invocations.** `orchestrate_task_19` runs Stages 1 to 16 for Garman–Klass, Parkinson and Rogers–Satchell; the estimator is the only input that changes between them.
-3.  **Gates.** Every stage gate raises `PipelineGateError` on failure, naming the stage and callable; the published-figure gates (the Table A1 zero counts, the factor bands, the Monday counts) are calibrated to the vendor data.
+3.  **Gates.** A gate that detects a construction defect raises `PipelineGateError`, naming the stage and callable. Three gates compare the run with figures that only the paper's vendor data can reproduce: the bar-cut consistency check (Stage 6), the $\rho(W,F)$ and $\sigma_W$ bands (Stage 8) and the published Monday counts (Stage 9). These are record-only: a mismatch is written to the assertions store, listed under `recorded_gate_failures` in the stage record and reported with a `UserWarning`, and the run continues. The Table 1 comparison is recorded the same way.
 4.  **Outputs.** The leading Garman–Klass bundle (`tables`, `figures`, `assertions`, `audit`, `ledger`, `namespace`, `estimator`, `sensitivity_flags`, `header`) plus `contract`, `bundles`, `namespaces` and `estimators`.
 
 ```python
@@ -1530,7 +1531,7 @@ def execute_weekend_crypto_study(
     if missing:
         # Name the missing keys.
         raise TypeError(f"upstream lacks {sorted(missing)}")
-    # Run the study; every stage gate raises PipelineGateError on failure.
+    # Run the study; a construction defect raises PipelineGateError, a published-figure mismatch is recorded.
     try:
         # Invoke the top-level orchestrator.
         return run_task_19(
@@ -1576,8 +1577,8 @@ print(study["assertions"])
 4.  **Stages 1–3:** input validation and the decision ledger; the reproducibility manifest, raw-file checksum and merge trail; acquisition of the vendor feeds and the acquisition manifest.
 5.  **Stages 4–6:** OHLC integrity gates; the range estimators (3.1) to (3.3), the cleaning cascade and $v_{i,t}=\ln(RV_{i,t}+\epsilon)$; sessions, bar-cut verification, holidays and events.
 6.  **Stages 7–9:** the HAR cascade (3.5) and (3.6) with the no-look-ahead audit and Table 1; the factors $W_t$ and $F_t$ of (3.7) and (3.8) with their band gates; the frozen Monday samples.
-7.  **Stages 10–12:** the augmented regression (3.9) in its joint, weekend-only and Friday-only forms; Newey–West inference (3.17) and the one-sided contrast (3.10); the magnitude $\Delta=\exp(\hat{\gamma}\sigma_{W})-1$ of (3.14) and the incremental $R^2$.
-8.  **Stages 13–14:** sub-period and rolling-panel emergence; the sup-Wald break date (3.11) and the common versus coin-specific decomposition (3.12).
+7.  **Stages 10–12:** the augmented regression (3.9) in its joint, weekend-only and Friday-only forms; Newey–West inference (3.17) with two-sided coefficient p-values, and the one-sided contrast (3.10); the magnitude $\Delta=\exp(\hat{\gamma}\sigma_{W})-1$ of (3.14) and the incremental $R^2$.
+8.  **Stages 13–14:** sub-period and rolling-panel emergence; the sup-Wald break date (3.11), with a Newey–West Wald statistic at every candidate and each traditional asset searched separately, and the common versus coin-specific decomposition (3.12).
 9.  **Stages 15–16:** the walk-forward forecasts and their QLIKE (3.15) and Diebold–Mariano (3.16) evaluation.
 10. **Three estimators:** the sixteen stages run once each for Garman–Klass, Parkinson and Rogers–Satchell, in separate namespaces, and the Garman–Klass bundle is returned at the top level.
 
@@ -1625,7 +1626,7 @@ The DataFrames themselves are returned in memory under `tables`; `results_bundle
 weekend_crypto_volatility_and_monday_market_risk/
 ├── weekend_crypto_volatility_and_monday_market_risk_draft.ipynb            # the notebook: Tasks 1-28
 ├── weekend_crypto_volatility_and_monday_market_risk_ipo_main_1.png         # Inputs-Processes-Outputs diagram
-├── config.yaml                  # study configuration: 38 blocks, 1,130 leaf parameters
+├── config.yaml                  # study configuration: 38 blocks, 1,137 leaf parameters
 ├── study_config.json            # the same configuration as JSON (header + STUDY_CONFIG)
 ├── requirements.txt             # pinned versions of the verified environment
 ├── usage_example.md             # the usage example, embedded above
@@ -1635,11 +1636,11 @@ weekend_crypto_volatility_and_monday_market_risk/
 └── README.md
 ```
 
-The notebook defines every callable; the `task_responses/` modules hold the same task code, because the orchestrator's contract resolves its stage callables by module path. Run outputs are generated at run time and are not tracked.
+The notebook defines every callable. Its registry cell, directly after the imports cell, serves the `task_responses.task_N` modules that the orchestrator's contract resolves from the notebook's own Task N cells, so no separate module files exist. Run outputs are generated at run time and are not tracked.
 
 ## Customization
 
-All study parameters live in `config.yaml` and its JSON twin `study_config.json`, which hold the same 1,130 values; keep the two identical. Both are copies of the `STUDY_CONFIG` literal in `study_revised_inputs_20261114_181556.md`, which Task 1's `load_study_config_task_1` reads. A change made only in `config.yaml` reaches the pipeline only if you pass that dictionary as `config`.
+All study parameters live in `config.yaml` and its JSON twin `study_config.json`, which hold the same 1,137 values; keep the two identical. Both began as copies of the `STUDY_CONFIG` literal in `study_revised_inputs_20261114_181556.md`, which is not in this repository and which Task 1's `load_study_config_task_1` reads only when no `config` is passed. They now differ from that literal in the p-value sidedness of Eq. (3.9), the record-on-fail bar-cut checks, the sup-Wald covariance and per-asset combination, and the Table 7 panel specification. Always pass the loaded dictionary as `config`.
 
 | Block | What it controls |
 | --- | --- |
@@ -1672,7 +1673,7 @@ Contributions are welcome. Please follow the conventions of the notebook:
 - **Style.** Follow PEP 8, give every callable full PEP 484 type hints and a NumPy-style docstring, and put a comment before each line of code explaining what it does.
 - **Fidelity.** Do not deviate from equations (3.1) to (3.18), the cleaning order, the lag conventions, the factor construction or the inference settings. Record every choice the paper leaves open in `config.yaml` under `declared_resolutions`.
 - **No interpolation.** Keep each series on its native calendar; never fill across a calendar mismatch.
-- **One namespace.** All callables share the notebook's global namespace, so never reuse a name another task defines, and keep each `task_responses/task_N.py` module in step with its notebook cell.
+- **One namespace.** All callables share the notebook's global namespace, so never reuse a name another task defines. The `task_responses.task_N` modules are built from the Task N cells when the registry cell runs, so rerun the notebook from the top after editing a cell.
 - **Honesty.** Never present synthetic output as a reproduction, never return a published figure as a computed value, and never relax a tolerance or a gate to make a run pass.
 - **Tests.** Check new behaviour on planted synthetic data with known answers, and write only to temporary directories.
 

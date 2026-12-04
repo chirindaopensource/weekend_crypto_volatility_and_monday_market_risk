@@ -5,7 +5,7 @@ Here is the granular, step-by-step guide to executing the end-to-end pipeline fo
 **Assumptions.**
 
 1. **A single notebook.** All callables of Tasks 1 to 28 are defined in one Jupyter notebook, `weekend_crypto_volatility_and_monday_market_risk_draft.ipynb`, and are in scope; there is no folder of `.py` modules to import. Run the notebook's cells first, then the cells below.
-2. **One caveat to that assumption.** `run_task_19` builds a callable contract and resolves every stage callable by its module path, `task_responses.task_N:<name>`, through `importlib.import_module`. The orchestrator therefore needs the repository's `task_responses/` package to be importable from the working directory, even though every callable is also defined in the notebook.
+2. **How the orchestrator finds the callables.** `run_task_19` builds a callable contract and resolves every stage callable by its module path, `task_responses.task_N:<name>`, through `importlib.import_module`. The registry cell that follows the notebook's imports cell registers an in-memory `task_responses` package that serves each `task_N` module from the notebook's own Task N cell, so no `.py` files are needed. Run the notebook's cells in order before calling the orchestrator.
 3. **Network access.** Stage 3 of the pipeline acquires the six OHLC feeds and the VIX with `yfinance` and the two spot-ETF flow tables from Farside Investors. The estimates are therefore computed from the vendor data; the synthetic frames below enter wherever a stage binds `frames` (Stage 1 validation, the Stage 6 reference tables, Stages 9 and 15), and they let you check every input contract offline.
 4. **Runtime.** `run_task_19` runs all sixteen stages three times, once per variance estimator, including the walk-forward machine-learning benchmark. Steps 1 to 3 below run offline in under a minute; Step 4 is a long run.
 5. **`config.yaml`** is in the working directory. It is a leaf-for-leaf copy of `STUDY_CONFIG`.
@@ -288,9 +288,10 @@ def generate_df_ohlc(
 
     Prices follow a log random walk whose volatility follows a GARCH(1,1)
     recursion, so the series show volatility clustering. Crypto bars and
-    the S&P 500 bars open at the previous close (the bar-cut verification
-    of Task 6 requires it); gold futures and IEF carry a small overnight
-    gap. High and low extend the open-close body by a random range.
+    the S&P 500 bars open at the previous close; Task 6's S&P 500
+    overnight-gap check expects a genuine gap, so on these frames it
+    records a failure and the run continues. Gold futures and IEF carry a
+    small overnight gap. High and low extend the open-close body by a random range.
 
     Parameters
     ----------
@@ -947,7 +948,7 @@ With the frames, the configuration and the upstream record in memory, the top-le
 
 1.  **Contract.** The orchestrator builds the callable contract once, resolves every implementation in topological order and writes it beneath `output_root/contract`.
 2.  **Three invocations.** `orchestrate_task_19` runs Stages 1 to 16 for Garman–Klass, Parkinson and Rogers–Satchell; the estimator is the only input that changes between them.
-3.  **Gates.** Every stage gate raises `PipelineGateError` on failure, naming the stage and callable; the published-figure gates (the Table A1 zero counts, the factor bands, the Monday counts) are calibrated to the vendor data.
+3.  **Gates.** A gate that detects a construction defect raises `PipelineGateError`, naming the stage and callable. Three gates compare the run with figures that only the paper's vendor data can reproduce: the bar-cut consistency check (Stage 6), the $\rho(W,F)$ and $\sigma_W$ bands (Stage 8) and the published Monday counts (Stage 9). These are record-only: a mismatch is written to the assertions store, listed under `recorded_gate_failures` in the stage record and reported with a `UserWarning`, and the run continues. The Table 1 comparison is recorded the same way.
 4.  **Outputs.** The leading Garman–Klass bundle (`tables`, `figures`, `assertions`, `audit`, `ledger`, `namespace`, `estimator`, `sensitivity_flags`, `header`) plus `contract`, `bundles`, `namespaces` and `estimators`.
 
 ```python
@@ -1007,7 +1008,7 @@ def execute_weekend_crypto_study(
     if missing:
         # Name the missing keys.
         raise TypeError(f"upstream lacks {sorted(missing)}")
-    # Run the study; every stage gate raises PipelineGateError on failure.
+    # Run the study; a construction defect raises PipelineGateError, a published-figure mismatch is recorded.
     try:
         # Invoke the top-level orchestrator.
         return run_task_19(
@@ -1053,7 +1054,7 @@ print(study["assertions"])
 4.  **Stages 1–3:** input validation and the decision ledger; the reproducibility manifest, raw-file checksum and merge trail; acquisition of the vendor feeds and the acquisition manifest.
 5.  **Stages 4–6:** OHLC integrity gates; the range estimators (3.1) to (3.3), the cleaning cascade and $v_{i,t}=\ln(RV_{i,t}+\epsilon)$; sessions, bar-cut verification, holidays and events.
 6.  **Stages 7–9:** the HAR cascade (3.5) and (3.6) with the no-look-ahead audit and Table 1; the factors $W_t$ and $F_t$ of (3.7) and (3.8) with their band gates; the frozen Monday samples.
-7.  **Stages 10–12:** the augmented regression (3.9) in its joint, weekend-only and Friday-only forms; Newey–West inference (3.17) and the one-sided contrast (3.10); the magnitude $\Delta=\exp(\hat{\gamma}\sigma_{W})-1$ of (3.14) and the incremental $R^2$.
-8.  **Stages 13–14:** sub-period and rolling-panel emergence; the sup-Wald break date (3.11) and the common versus coin-specific decomposition (3.12).
+7.  **Stages 10–12:** the augmented regression (3.9) in its joint, weekend-only and Friday-only forms; Newey–West inference (3.17) with two-sided coefficient p-values, and the one-sided contrast (3.10); the magnitude $\Delta=\exp(\hat{\gamma}\sigma_{W})-1$ of (3.14) and the incremental $R^2$.
+8.  **Stages 13–14:** sub-period and rolling-panel emergence; the sup-Wald break date (3.11), with a Newey–West Wald statistic at every candidate and each traditional asset searched separately, and the common versus coin-specific decomposition (3.12).
 9.  **Stages 15–16:** the walk-forward forecasts and their QLIKE (3.15) and Diebold–Mariano (3.16) evaluation.
 10. **Three estimators:** the sixteen stages run once each for Garman–Klass, Parkinson and Rogers–Satchell, in separate namespaces, and the Garman–Klass bundle is returned at the top level.

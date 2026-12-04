@@ -5,9 +5,13 @@
 # This file holds every study parameter that the top-level orchestrator
 # run_task_19 consumes, for the implementation of "Weekend Crypto Volatility
 # and Monday Market Risk" by Pedram Ebadollahyvahed and Nneka Umeorah (2026).
-# It is a leaf-for-leaf conversion of the STUDY_CONFIG dictionary in
-# study_revised_inputs_20261114_181556.md, the document the pipeline loads
-# through load_study_config_task_1.
+# It began as a leaf-for-leaf conversion of the STUDY_CONFIG dictionary in
+# study_revised_inputs_20261114_181556.md, which load_study_config_task_1
+# reads when no config is passed. It now differs from that literal in
+# EQ_3_9_augmented_regression.null_sidedness (TWO_SIDED), bar_cut_verification
+# (record on fail), EQ_3_11_sup_wald (HAC covariance and the per-asset
+# combination) and panel (the Table 7 specification and its standardised
+# columns). Pass this file's contents to run_task_19 as config.
 #
 # Configuration Blocks:
 # • Fidelity contract, LLM-layer negative statement and raw input schemas
@@ -196,16 +200,23 @@ ingest_and_assertions:
     A17_no_lookahead_features: every index entering x_t is <= t-1
 
 # --------------------------------------------------------------------------
-# 4. BAR-CUT VERIFICATION — MANDATORY, STOP-ON-FAIL
+# 4. BAR-CUT CONSISTENCY CHECKS — MANDATORY, RECORD-ON-FAIL
 # --------------------------------------------------------------------------
+# Daily bars cannot show the time of day at which a bar is cut: contiguity and
+# one-day spacing hold for any fixed daily cut. The three checks are therefore
+# consistency checks on the data, not a verification of the 00:00 UTC cut. They
+# always run; a failure is recorded (Task 6 bar_cut_diagnostics, the Task 19
+# assertions store) and the run continues. Set stop_if_fail to true to stop.
 bar_cut_verification:
   mandatory: true
-  stop_if_fail: true
+  stop_if_fail: false
   tests:
     gspc_monday_open_equals_friday_close:
       tolerance: 1.0e-06
-      rationale: a pure index carries no overnight gap; a systematic non-zero mean gap implies a different
-        bar cut
+      rationale: the check is the reverse of its name; a genuine cash index has a non-zero Monday
+        overnight gap, so the check passes when the mean absolute gap |O_Mon - C_prior| exceeds 1e-4 and
+        fewer than 1% of Monday gaps lie below 1e-8 (Task 6 module constants); an open equal to the
+        prior close signals prior-close-as-open corruption
     crypto_bar_contiguity:
       test: bar_t.open == bar_{t-1}.close within tolerance
       tolerance: 1.0e-08
@@ -213,7 +224,7 @@ bar_cut_verification:
     crypto_no_midnight_straddle:
       test: daily bars are 00:00 UTC to 00:00 UTC by construction
       verification: consecutive rows differ by exactly 1 calendar day
-  failure_action: ABORT_AND_REBUILD_ON_DIFFERENT_VENDOR_OR_CUT
+  failure_action: RECORD_AND_CONTINUE
 
 # --------------------------------------------------------------------------
 # 5. VARIANCE ESTIMATION + CLEANING CASCADE (ORDER-CRITICAL)
@@ -390,8 +401,8 @@ EQ_3_9_augmented_regression:
     + gamma*W_t + delta*F_t + epsilon_t
   coefficient_of_interest: gamma
   null_hypothesis: 'H_0: gamma = 0'
-  null_sidedness: ONE_SIDED
-  null_sidedness_sensitivity: TWO_SIDED
+  null_sidedness: TWO_SIDED
+  null_sidedness_sensitivity: ONE_SIDED
   estimation_method: OLS
   estimation_sample: MONDAY_OBSERVATIONS_ONLY
   forecast_estimation_sample: MONDAY_OBSERVATIONS_ONLY
@@ -431,6 +442,9 @@ EQ_3_11_sup_wald:
   n_restrictions: 1
   break_control_set: ALL_HAR_TERMS_EXCLUDING_FRIDAY_VARIANCE
   critical_values_source: ANDREWS_1993
+  covariance: HAC_NEWEY_WEST_EQ_3_17
+  per_asset_combination: SEPARATE_SCAN_PER_ASSET_COUNT_OF_REJECTIONS_NO_POOLING
+  per_asset_combination_rationale: Each traditional asset is searched on its own Monday series and classified against the Andrews (1993) one-restriction critical values; the per-asset results are combined only by counting the assets that reach each critical value, each asset keeping its own break date. No pooled, averaged or maximum statistic is formed, because its null distribution differs from the tabulated one; the published single statistic is compared with each asset's row.
   stability_check_exclusion_week: '2023-10-16'
   arithmetic_identity: sup_W == t^2 for a single restriction
   published_by_estimator:
@@ -622,6 +636,11 @@ panel:
   main_spec_within_pair_standardisation: false
   appendix_spec_within_pair_standardisation: true
   appendix_spec_har_controls: DAILY_TERM_ONLY
+  appendix_spec_standardised_columns:
+  - v_t
+  - W_t
+  - F_t
+  table_7_specification: APPENDIX
   published_panel_gamma: 0.38
   published_panel_t: 5.6
   published_by_estimator:
