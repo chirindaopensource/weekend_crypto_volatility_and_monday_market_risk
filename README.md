@@ -1627,8 +1627,6 @@ weekend_crypto_volatility_and_monday_market_risk/
 ├── weekend_crypto_volatility_and_monday_market_risk_ipo_main_1.png         # Inputs-Processes-Outputs diagram
 ├── config.yaml                  # study configuration: 38 blocks, 1,130 leaf parameters
 ├── study_config.json            # the same configuration as JSON (header + STUDY_CONFIG)
-├── study_revised_inputs_20261114_181556.md  # input specification; Task 1 loads STUDY_CONFIG from it
-├── task_responses/              # task_1.py to task_28.py: the task modules run_task_19 resolves
 ├── requirements.txt             # pinned versions of the verified environment
 ├── usage_example.md             # the usage example, embedded above
 ├── key_callables_discussion.txt # inputs, processes, outputs and equations of the 28 orchestrators
